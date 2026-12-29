@@ -1,0 +1,6 @@
+{
+  "name": "BasketMotion AI",
+  "description": "AI-powered native Android basketball training, computer vision pose biomechanics, coaching, and multiplayer competition platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

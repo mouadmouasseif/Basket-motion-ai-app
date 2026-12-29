@@ -1,0 +1,394 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBoundedStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.language in ['en', 'fr', 'ar'] &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 600)) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('publicProfile' in data) || data.publicProfile is bool) &&
+             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.position in ['PG', 'SG', 'SF', 'PF', 'C'] &&
+             data.skillLevel in ['Beginner', 'Intermediate', 'Advanced', 'Professional'] &&
+             data.dominantHand in ['Right', 'Left', 'Ambidextrous'] &&
+             (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 250)) &&
+             (!('weightKg' in data) || (data.weightKg is int && data.weightKg >= 35 && data.weightKg <= 200)) &&
+             (!('trainingGoal' in data) || (data.trainingGoal is string && data.trainingGoal.size() <= 200)) &&
+             (!('overallRating' in data) || (data.overallRating is int && data.overallRating >= 0 && data.overallRating <= 100)) &&
+             (!('shootingRating' in data) || (data.shootingRating is int && data.shootingRating >= 0 && data.shootingRating <= 100)) &&
+             (!('dribblingRating' in data) || (data.dribblingRating is int && data.dribblingRating >= 0 && data.dribblingRating <= 100)) &&
+             (!('totalSessions' in data) || (data.totalSessions is int && data.totalSessions >= 0 && data.totalSessions <= 100000)) &&
+             (!('totalReps' in data) || (data.totalReps is int && data.totalReps >= 0 && data.totalReps <= 10000000)) &&
+             (!('totalMinutes' in data) || (data.totalMinutes is int && data.totalMinutes >= 0 && data.totalMinutes <= 1000000)) &&
+             (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000)) &&
+             data.discoverable is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTrainingSession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.moduleType in ['SHOOTING', 'DRIBBLING', 'ADVANCED_MOVE', 'PROGRAM_DRILL'] &&
+             data.moveName is string && data.moveName.size() >= 1 && data.moveName.size() <= 80 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.repetitions is int && data.repetitions >= 0 && data.repetitions <= 50000 &&
+             data.overallScore is int && data.overallScore >= 0 && data.overallScore <= 100 &&
+             (!('balanceScore' in data) || (data.balanceScore is int && data.balanceScore >= 0 && data.balanceScore <= 100)) &&
+             (!('kneeScore' in data) || (data.kneeScore is int && data.kneeScore >= 0 && data.kneeScore <= 100)) &&
+             (!('elbowScore' in data) || (data.elbowScore is int && data.elbowScore >= 0 && data.elbowScore <= 100)) &&
+             (!('releaseScore' in data) || (data.releaseScore is int && data.releaseScore >= 0 && data.releaseScore <= 100)) &&
+             (!('followThroughScore' in data) || (data.followThroughScore is int && data.followThroughScore >= 0 && data.followThroughScore <= 100)) &&
+             (!('feedbackSummary' in data) || (data.feedbackSummary is string && data.feedbackSummary.size() <= 1000)) &&
+             (!('strengths' in data) || isBoundedStringList(data.strengths, 10, 160)) &&
+             (!('improvements' in data) || isBoundedStringList(data.improvements, 10, 160)) &&
+             (!('modelVersion' in data) || (data.modelVersion is string && data.modelVersion.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExerciseHistory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.programId is string && data.programId.size() >= 1 && data.programId.size() <= 64 &&
+             data.programTitle is string && data.programTitle.size() >= 1 && data.programTitle.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.difficulty is string && data.difficulty.size() >= 1 && data.difficulty.size() <= 30 &&
+             data.drillTitle is string && data.drillTitle.size() >= 1 && data.drillTitle.size() <= 100 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAiAnalysis(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.analysisType in ['COACH_TIP', 'SESSION_REVIEW', 'CUSTOM_PROGRAM'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4000 &&
+             (!('recommendations' in data) || isBoundedStringList(data.recommendations, 12, 300)) &&
+             (!('focusAreas' in data) || isBoundedStringList(data.focusAreas, 8, 80)) &&
+             data.modelUsed is string && data.modelUsed.size() >= 1 && data.modelUsed.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.fromUid != data.toUid &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60 &&
+             (!('fromPosition' in data) || (data.fromPosition is string && data.fromPosition.size() <= 10)) &&
+             data.status in ['pending', 'accepted', 'declined'] &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.fromUid in data.participantUids && data.toUid in data.participantUids &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeam(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 50 &&
+             data.tag is string && data.tag.size() >= 2 && data.tag.size() <= 6 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.joinCode is string && data.joinCode.size() == 6 &&
+             isBoundedStringList(data.memberUids, 25, 128) &&
+             data.memberUids.size() >= 1 &&
+             data.ownerId in data.memberUids &&
+             isBoundedStringList(data.memberNames, 25, 60) &&
+             (!('wins' in data) || (data.wins is int && data.wins >= 0 && data.wins <= 10000)) &&
+             (!('losses' in data) || (data.losses is int && data.losses >= 0 && data.losses <= 10000)) &&
+             data.discoverable is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChallenge(data) {
+      return data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.mode in ['1v1', '3v3', '5v5'] &&
+             data.category in ['SHOOTING', 'DRIBBLING', 'MOVES'] &&
+             data.targetReps is int && data.targetReps >= 1 && data.targetReps <= 500 &&
+             data.status in ['open', 'active', 'completed', 'cancelled'] &&
+             isBoundedStringList(data.participantUids, 10, 128) &&
+             data.participantUids.size() >= 1 &&
+             data.creatorId in data.participantUids &&
+             (!('participantScores' in data) || (data.participantScores is map && data.participantScores.size() <= 10)) &&
+             (!('winnerId' in data) || (data.winnerId is string && data.winnerId.size() <= 128)) &&
+             data.openLobby is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotificationItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.type in ['CHALLENGE_INVITE', 'FRIEND_REQUEST', 'TEAM_JOIN', 'COACH_ALERT'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+             data.read is bool &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'language', 'notificationsEnabled', 'publicProfile', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'language', 'notificationsEnabled', 'publicProfile', 'onboardingCompleted', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /training_sessions/{sessionId} {
+        allow get: if isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(sessionId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'moduleType', 'moveName', 'durationSeconds', 'repetitions', 'overallScore', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'moduleType', 'moveName', 'durationSeconds', 'repetitions', 'overallScore', 'balanceScore', 'kneeScore', 'elbowScore', 'releaseScore', 'followThroughScore', 'feedbackSummary', 'strengths', 'improvements', 'modelVersion', 'createdAt', 'updatedAt']) &&
+                         isValidTrainingSession(incoming());
+
+        allow update: if isSignedIn() && isValidId(sessionId) && isOwner(userId) &&
+                         isValidTrainingSession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['moduleType', 'moveName', 'durationSeconds', 'repetitions', 'overallScore', 'balanceScore', 'kneeScore', 'elbowScore', 'releaseScore', 'followThroughScore', 'feedbackSummary', 'strengths', 'improvements', 'modelVersion', 'updatedAt']);
+
+        allow delete: if isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /exercise_history/{historyId} {
+        allow get: if isValidId(historyId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(historyId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'programId', 'programTitle', 'category', 'difficulty', 'drillTitle', 'durationMinutes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'programId', 'programTitle', 'category', 'difficulty', 'drillTitle', 'durationMinutes', 'createdAt', 'updatedAt']) &&
+                         isValidExerciseHistory(incoming());
+
+        allow update: if isSignedIn() && isValidId(historyId) && isOwner(userId) &&
+                         isValidExerciseHistory(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['durationMinutes', 'updatedAt']);
+
+        allow delete: if isValidId(historyId) && isOwner(userId);
+      }
+
+      match /ai_analysis/{analysisId} {
+        allow get: if isValidId(analysisId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(analysisId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'analysisType', 'title', 'summary', 'modelUsed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'analysisType', 'title', 'summary', 'recommendations', 'focusAreas', 'modelUsed', 'createdAt', 'updatedAt']) &&
+                         isValidAiAnalysis(incoming());
+
+        allow update: if isSignedIn() && isValidId(analysisId) && isOwner(userId) &&
+                         isValidAiAnalysis(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'recommendations', 'focusAreas', 'updatedAt']);
+
+        allow delete: if isValidId(analysisId) && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(notificationId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(notificationId) &&
+                         incoming().userId == userId &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().read == false &&
+                         incoming().keys().hasAll(['userId', 'senderId', 'type', 'title', 'message', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'senderId', 'type', 'title', 'message', 'read', 'referenceId', 'createdAt', 'updatedAt']) &&
+                         isValidNotificationItem(incoming());
+
+        allow update: if isSignedIn() && isValidId(notificationId) && isOwner(userId) &&
+                         isValidNotificationItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isValidId(notificationId) && isOwner(userId);
+      }
+    }
+
+    match /player_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || existing().discoverable == true);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.discoverable == true);
+
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'position', 'skillLevel', 'dominantHand', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'position', 'skillLevel', 'dominantHand', 'heightCm', 'weightKg', 'trainingGoal', 'overallRating', 'shootingRating', 'dribblingRating', 'totalSessions', 'totalReps', 'totalMinutes', 'streakDays', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       isValidPlayerProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'position', 'skillLevel', 'dominantHand', 'heightCm', 'weightKg', 'trainingGoal', 'overallRating', 'shootingRating', 'dribblingRating', 'totalSessions', 'totalReps', 'totalMinutes', 'streakDays', 'discoverable', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['fromUid', 'toUid', 'fromName', 'toName', 'status', 'participantUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'toUid', 'fromName', 'toName', 'fromPosition', 'status', 'participantUids', 'createdAt', 'updatedAt']) &&
+                       isValidFriendRequest(incoming());
+
+      allow update: if isSignedIn() && isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       existing().status == 'pending' &&
+                       request.auth.uid == existing().toUid &&
+                       incoming().status in ['accepted', 'declined'] &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().participantUids;
+    }
+
+    match /teams/{teamId} {
+      allow get: if isSignedIn() && isValidId(teamId) && (request.auth.uid in existing().memberUids || existing().discoverable == true);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids || resource.data.discoverable == true);
+
+      allow create: if isSignedIn() && isValidId(teamId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'tag', 'ownerId', 'joinCode', 'memberUids', 'memberNames', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'tag', 'ownerId', 'joinCode', 'memberUids', 'memberNames', 'wins', 'losses', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       isValidTeam(incoming());
+
+      allow update: if isSignedIn() && isValidId(teamId) && isValidTeam(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().joinCode == existing().joinCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates team metadata or roster
+                         (request.auth.uid == existing().ownerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tag', 'memberUids', 'memberNames', 'wins', 'losses', 'discoverable', 'updatedAt'])) ||
+                         // Action 2: New member joins discoverable team
+                         (existing().discoverable == true &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])) ||
+                         // Action 3: Non-owner member leaves team
+                         (request.auth.uid in existing().memberUids &&
+                          request.auth.uid != existing().ownerId &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(teamId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /challenges/{challengeId} {
+      allow get: if isSignedIn() && isValidId(challengeId) && (request.auth.uid in existing().participantUids || existing().openLobby == true);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.participantUids || resource.data.openLobby == true);
+
+      allow create: if isSignedIn() && isValidId(challengeId) &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['creatorId', 'creatorName', 'title', 'mode', 'category', 'targetReps', 'status', 'participantUids', 'openLobby', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'title', 'mode', 'category', 'targetReps', 'status', 'participantUids', 'participantScores', 'winnerId', 'openLobby', 'createdAt', 'updatedAt']) &&
+                       isValidChallenge(incoming());
+
+      allow update: if isSignedIn() && isValidId(challengeId) && isValidChallenge(incoming()) &&
+                       existing().status in ['open', 'active'] &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().mode == existing().mode &&
+                       incoming().category == existing().category &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Player joins open lobby
+                         (existing().status == 'open' &&
+                          existing().openLobby == true &&
+                          !(request.auth.uid in existing().participantUids) &&
+                          request.auth.uid in incoming().participantUids &&
+                          incoming().participantUids.size() == existing().participantUids.size() + 1 &&
+                          incoming().status in ['open', 'active'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'status', 'openLobby', 'updatedAt'])) ||
+                         // Action 2: Participant submits score / completes match
+                         (request.auth.uid in existing().participantUids &&
+                          incoming().participantUids == existing().participantUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['participantScores', 'status', 'winnerId', 'openLobby', 'updatedAt'])) ||
+                         // Action 3: Creator cancels open challenge
+                         (request.auth.uid == existing().creatorId &&
+                          existing().status == 'open' &&
+                          incoming().status == 'cancelled' &&
+                          incoming().openLobby == false &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'openLobby', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(challengeId) && existing().creatorId == request.auth.uid && existing().status in ['open', 'cancelled'];
+    }
+  }
+}

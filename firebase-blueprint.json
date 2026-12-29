@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account and application preferences including PII email.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID" },
+        "displayName": { "type": "string", "description": "Player display name" },
+        "email": { "type": "string", "description": "User email address (PII, owner-only)" },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL" },
+        "language": { "type": "string", "enum": ["en", "fr", "ar"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "publicProfile": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "email", "language", "createdAt", "updatedAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public basketball player card and aggregate career ratings without PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "position": { "type": "string", "enum": ["PG", "SG", "SF", "PF", "C"] },
+        "skillLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Professional"] },
+        "dominantHand": { "type": "string", "enum": ["Right", "Left", "Ambidextrous"] },
+        "heightCm": { "type": "integer" },
+        "weightKg": { "type": "integer" },
+        "trainingGoal": { "type": "string" },
+        "overallRating": { "type": "integer" },
+        "shootingRating": { "type": "integer" },
+        "dribblingRating": { "type": "integer" },
+        "totalSessions": { "type": "integer" },
+        "totalReps": { "type": "integer" },
+        "totalMinutes": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "position", "skillLevel", "dominantHand", "discoverable", "createdAt", "updatedAt"]
+    },
+    "TrainingSession": {
+      "title": "TrainingSession",
+      "description": "Recorded AI basketball vision or drill training session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "moduleType": { "type": "string", "enum": ["SHOOTING", "DRIBBLING", "ADVANCED_MOVE", "PROGRAM_DRILL"] },
+        "moveName": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "repetitions": { "type": "integer" },
+        "overallScore": { "type": "integer" },
+        "balanceScore": { "type": "integer" },
+        "kneeScore": { "type": "integer" },
+        "elbowScore": { "type": "integer" },
+        "releaseScore": { "type": "integer" },
+        "followThroughScore": { "type": "integer" },
+        "feedbackSummary": { "type": "string" },
+        "strengths": { "type": "array" },
+        "improvements": { "type": "array" },
+        "modelVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "moduleType", "moveName", "durationSeconds", "repetitions", "overallScore", "createdAt", "updatedAt"]
+    },
+    "ExerciseHistory": {
+      "title": "ExerciseHistory",
+      "description": "Completed drill record from a structured training program.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "programId": { "type": "string" },
+        "programTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "drillTitle": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "programId", "programTitle", "category", "difficulty", "drillTitle", "durationMinutes", "createdAt", "updatedAt"]
+    },
+    "AiAnalysis": {
+      "title": "AiAnalysis",
+      "description": "Cloud Gemini AI Coach tactical analysis or personalized training plan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "analysisType": { "type": "string", "enum": ["COACH_TIP", "SESSION_REVIEW", "CUSTOM_PROGRAM"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "recommendations": { "type": "array" },
+        "focusAreas": { "type": "array" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "analysisType", "title", "summary", "modelUsed", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Bidirectional friend connection and request state.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "toName": { "type": "string" },
+        "fromPosition": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromName", "toName", "status", "participantUids", "createdAt", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Basketball squad with QR/joinCode discovery and roster.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tag": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "array" },
+        "wins": { "type": "integer" },
+        "losses": { "type": "integer" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "tag", "ownerId", "joinCode", "memberUids", "memberNames", "discoverable", "createdAt", "updatedAt"]
+    },
+    "Challenge": {
+      "title": "Challenge",
+      "description": "1v1, 3v3, and 5v5 competitive basketball challenges.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "title": { "type": "string" },
+        "mode": { "type": "string", "enum": ["1v1", "3v3", "5v5"] },
+        "category": { "type": "string", "enum": ["SHOOTING", "DRIBBLING", "MOVES"] },
+        "targetReps": { "type": "integer" },
+        "status": { "type": "string", "enum": ["open", "active", "completed", "cancelled"] },
+        "participantUids": { "type": "array" },
+        "participantScores": { "type": "object" },
+        "winnerId": { "type": "string" },
+        "openLobby": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "creatorName", "title", "mode", "category", "targetReps", "status", "participantUids", "openLobby", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification for social and multiplayer events.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "type": { "type": "string", "enum": ["CHALLENGE_INVITE", "FRIEND_REQUEST", "TEAM_JOIN", "COACH_ALERT"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "referenceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderId", "type", "title", "message", "read", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account and preferences"
+    },
+    "/player_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public player profile cards and leaderboard ratings"
+    },
+    "/users/{userId}/training_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TrainingSession" },
+      "description": "User's training and AI vision sessions"
+    },
+    "/users/{userId}/exercise_history/{historyId}": {
+      "schema": { "$ref": "#/entities/ExerciseHistory" },
+      "description": "User's completed training program exercises"
+    },
+    "/users/{userId}/ai_analysis/{analysisId}": {
+      "schema": { "$ref": "#/entities/AiAnalysis" },
+      "description": "AI Coach generated reviews and training programs"
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend connections and pending requests"
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Basketball teams with join codes"
+    },
+    "/challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/Challenge" },
+      "description": "1v1, 3v3, and 5v5 multiplayer challenges"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app notifications per user"
+    }
+  }
+}

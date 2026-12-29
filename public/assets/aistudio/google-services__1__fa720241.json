@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "390685374202",
+    "project_id": "master-hoop-a1d0a",
+    "storage_bucket": "master-hoop-a1d0a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:390685374202:android:3ed1ed9d6d2c7d723ebb43",
+        "android_client_info": {
+          "package_name": "basket.motion.ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "390685374202-pnuubkcqjru91deucid2tilfg2ae2l50.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqwmfiMrxUFrJ1j7EF2BXvPx3lQ_rOLXs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "390685374202-pnuubkcqjru91deucid2tilfg2ae2l50.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:390685374202:android:3f70740b6154c4ca3ebb43",
+        "android_client_info": {
+          "package_name": "com.mouadmouasseif.basketmotionai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "390685374202-0v39oa55chc2sls7uohmep5d2jjmkubl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mouadmouasseif.basketmotionai",
+            "certificate_hash": "943e93b3b8b90be83c94242b0d1026336ce3bcc0"
+          }
+        },
+        {
+          "client_id": "390685374202-pnuubkcqjru91deucid2tilfg2ae2l50.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqwmfiMrxUFrJ1j7EF2BXvPx3lQ_rOLXs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "390685374202-pnuubkcqjru91deucid2tilfg2ae2l50.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
