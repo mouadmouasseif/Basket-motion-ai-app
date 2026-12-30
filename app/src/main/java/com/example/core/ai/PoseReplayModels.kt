@@ -21,7 +21,9 @@ data class RecordedPoseFrame(
     val kneeAngleDeg: Float = 0f,
     val hasIndexLandmark: Boolean = false,
     val phase: String = ShootingPhase.IDLE.name,
-    val wristSnapDetected: Boolean = false
+    val wristSnapDetected: Boolean = false,
+    val stanceRatio: Float = 1.0f,
+    val dribbleHeightRatio: Float = 0.5f
 ) {
     fun toPoseFrame(): PoseFrame {
         val converted = buildMap<BodyJoint, NormalizedJoint> {
@@ -63,7 +65,9 @@ data class KeyPhaseMarkers(
     val pocketIndex: Int? = null,
     val releaseIndex: Int? = null,
     val followThroughIndex: Int? = null,
-    val peakWristSnapIndex: Int? = null
+    val peakWristSnapIndex: Int? = null,
+    val wideStanceIndex: Int? = null,
+    val lowestDribbleIndex: Int? = null
 )
 
 /**
@@ -138,11 +142,26 @@ fun classifyWristSnap(
     }
 }
 
+fun classifyStanceRatio(stanceRatio: Float): AngleFeedbackZone = when {
+    stanceRatio >= 1.15f -> AngleFeedbackZone.OPTIMAL
+    stanceRatio >= 0.92f -> AngleFeedbackZone.ACCEPTABLE
+    else -> AngleFeedbackZone.NEEDS_ADJUSTMENT
+}
+
+fun classifyKneeFlexion(kneeAngleDeg: Float): AngleFeedbackZone = when {
+    kneeAngleDeg <= 0f -> AngleFeedbackZone.NEEDS_ADJUSTMENT
+    kneeAngleDeg in 108f..142f -> AngleFeedbackZone.OPTIMAL
+    kneeAngleDeg in 90f..158f -> AngleFeedbackZone.ACCEPTABLE
+    else -> AngleFeedbackZone.NEEDS_ADJUSTMENT
+}
+
 fun buildRecordedPoseFrame(
     frame: PoseFrame,
     startTimeMs: Long,
     preferRightHand: Boolean,
-    phase: ShootingPhase
+    phase: ShootingPhase,
+    stanceRatioOverride: Float? = null,
+    dribbleHeightOverride: Float? = null
 ): RecordedPoseFrame {
     val shoulder = frame.joint(if (preferRightHand) BodyJoint.RIGHT_SHOULDER else BodyJoint.LEFT_SHOULDER, 0.3f)
     val elbow = frame.joint(if (preferRightHand) BodyJoint.RIGHT_ELBOW else BodyJoint.LEFT_ELBOW, 0.3f)
@@ -151,6 +170,26 @@ fun buildRecordedPoseFrame(
     val hip = frame.joint(if (preferRightHand) BodyJoint.RIGHT_HIP else BodyJoint.LEFT_HIP, 0.3f)
     val knee = frame.joint(if (preferRightHand) BodyJoint.RIGHT_KNEE else BodyJoint.LEFT_KNEE, 0.3f)
     val ankle = frame.joint(if (preferRightHand) BodyJoint.RIGHT_ANKLE else BodyJoint.LEFT_ANKLE, 0.3f)
+
+    val lShoulder = frame.joint(BodyJoint.LEFT_SHOULDER, 0.25f)
+    val rShoulder = frame.joint(BodyJoint.RIGHT_SHOULDER, 0.25f)
+    val lAnkle = frame.joint(BodyJoint.LEFT_ANKLE, 0.25f)
+    val rAnkle = frame.joint(BodyJoint.RIGHT_ANKLE, 0.25f)
+    val lHip = frame.joint(BodyJoint.LEFT_HIP, 0.25f)
+    val rHip = frame.joint(BodyJoint.RIGHT_HIP, 0.25f)
+    val lKnee = frame.joint(BodyJoint.LEFT_KNEE, 0.25f)
+    val rKnee = frame.joint(BodyJoint.RIGHT_KNEE, 0.25f)
+
+    val computedStanceRatio = stanceRatioOverride ?: if (lShoulder != null && rShoulder != null && lAnkle != null && rAnkle != null) {
+        val sw = PoseGeometry.distance(lShoulder, rShoulder).coerceAtLeast(0.05f)
+        (PoseGeometry.distance(lAnkle, rAnkle) / sw).coerceIn(0.4f, 3.0f)
+    } else 1.0f
+
+    val computedDribbleHeight = dribbleHeightOverride ?: if (wrist != null && lHip != null && rHip != null) {
+        val hipMidY = (lHip.y + rHip.y) / 2f
+        val kneeY = if (lKnee != null && rKnee != null) (lKnee.y + rKnee.y) / 2f else hipMidY + 0.18f
+        ((wrist.y - hipMidY) / (kneeY - hipMidY).coerceAtLeast(0.05f)).coerceIn(0f, 1.5f)
+    } else 0.5f
 
     val elbowAngle = if (shoulder != null && elbow != null && wrist != null) {
         PoseGeometry.angleDegrees(shoulder, elbow, wrist)
@@ -179,13 +218,15 @@ fun buildRecordedPoseFrame(
         kneeAngleDeg = kneeAngle,
         hasIndexLandmark = hasIndex,
         phase = phase.name,
-        wristSnapDetected = snapDetected
+        wristSnapDetected = snapDetected,
+        stanceRatio = computedStanceRatio,
+        dribbleHeightRatio = computedDribbleHeight
     )
 }
 
 /**
- * Finds key shooting biomechanics phase markers so users can jump straight to
- * their shot pocket, peak release extension, follow-through, or sharpest wrist snap.
+ * Finds key shooting & dribbling/move biomechanics phase markers so users can jump straight to
+ * their shot pocket, peak release extension, sharpest wrist snap, wide deceleration base, or low dribble.
  */
 fun findKeyPhaseMarkers(frames: List<RecordedPoseFrame>): KeyPhaseMarkers {
     if (frames.isEmpty()) return KeyPhaseMarkers()
@@ -210,19 +251,28 @@ fun findKeyPhaseMarkers(frames: List<RecordedPoseFrame>): KeyPhaseMarkers {
         .let { candidates ->
             val withIndex = candidates.filter { it.value.hasIndexLandmark }
             if (withIndex.isNotEmpty()) {
-                // For real elbow-wrist-index angle, smaller angle = sharper gooseneck snap
                 withIndex.minByOrNull { it.value.wristSnapDeg }?.index
             } else {
-                // For verticality fallback, larger angle = straighter vertical extension
                 candidates.maxByOrNull { it.value.wristSnapDeg }?.index
             }
         }
+
+    val wideStanceIndex = frames.withIndex()
+        .maxByOrNull { it.value.stanceRatio }
+        ?.takeIf { it.value.stanceRatio > 1.05f }
+        ?.index
+
+    val lowestDribbleIndex = frames.withIndex()
+        .maxByOrNull { it.value.dribbleHeightRatio }
+        ?.index
 
     return KeyPhaseMarkers(
         pocketIndex = pocketIndex,
         releaseIndex = releaseIndex,
         followThroughIndex = followThroughIndex,
-        peakWristSnapIndex = peakWristSnapIndex
+        peakWristSnapIndex = peakWristSnapIndex,
+        wideStanceIndex = wideStanceIndex,
+        lowestDribbleIndex = lowestDribbleIndex
     )
 }
 

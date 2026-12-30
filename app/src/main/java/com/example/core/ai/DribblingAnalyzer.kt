@@ -20,14 +20,20 @@ data class DribblingTelemetry(
     val totalReps: Int = 0,
     val rightHandReps: Int = 0,
     val leftHandReps: Int = 0,
+    val weakHandReps: Int = 0,
+    val dominantHandReps: Int = 0,
+    val preferRightHand: Boolean = true,
     val crossoverReps: Int = 0,
     val dribblesPerMinute: Int = 0,
     val dribbleHeightRatio: Float = 0f,
+    val stanceRatio: Float = 1.0f,
     val controlScore: Int = 0,
     val liveCue: String = "Keep hips athletic and dribble inside frame"
 )
 
-class DribblingAnalyzer {
+class DribblingAnalyzer(
+    private var preferRightHand: Boolean = true
+) {
     private var totalReps = 0
     private var rightReps = 0
     private var leftReps = 0
@@ -42,6 +48,10 @@ class DribblingAnalyzer {
     private val intervalBufferMs = mutableListOf<Long>()
     private var currentStyle = DribbleStyle.READY
     private var lastCrossTimestampMs = 0L
+
+    fun setPreferRightHand(rightHand: Boolean) {
+        preferRightHand = rightHand
+    }
 
     fun reset() {
         totalReps = 0
@@ -61,7 +71,10 @@ class DribblingAnalyzer {
 
     fun processFrame(frame: PoseFrame): DribblingTelemetry {
         if (!frame.hasCoreBody) {
-            return DribblingTelemetry(liveCue = "Step back so wrists, hips, and knees are visible")
+            return DribblingTelemetry(
+                preferRightHand = preferRightHand,
+                liveCue = "Step back so wrists, hips, and knees are visible"
+            )
         }
 
         val lShoulder = frame.joint(BodyJoint.LEFT_SHOULDER)!!
@@ -79,6 +92,7 @@ class DribblingAnalyzer {
         val shoulderWidth = PoseGeometry.distance(lShoulder, rShoulder).coerceAtLeast(0.05f)
         val kneeY = if (lKnee != null && rKnee != null) (lKnee.y + rKnee.y) / 2f else hipMid.y + 0.18f
         val stanceWidth = if (lAnkle != null && rAnkle != null) PoseGeometry.distance(lAnkle, rAnkle) else shoulderWidth
+        val stanceRatio = (stanceWidth / shoulderWidth).coerceIn(0.4f, 3.0f)
 
         var cue = "Stay low in athletic stance"
         var detectedHeightRatio = 0.5f
@@ -93,7 +107,7 @@ class DribblingAnalyzer {
                 val isLow = rWrist.y >= kneeY - 0.04f
                 val isHigh = rWrist.y <= hipMid.y - 0.03f
                 detectedHeightRatio = ((rWrist.y - hipMid.y) / (kneeY - hipMid.y).coerceAtLeast(0.05f)).coerceIn(0f, 1.5f)
-                recordRep("RIGHT", frame.timestampMs, isLow, isHigh, rWrist.x < hipMid.x - 0.03f, stanceWidth / shoulderWidth)
+                recordRep("RIGHT", frame.timestampMs, isLow, isHigh, rWrist.x < hipMid.x - 0.03f, stanceRatio)
                 cue = "Right-hand snap detected (${dribblesPerMin()} BPM)"
             }
         }
@@ -109,7 +123,7 @@ class DribblingAnalyzer {
                 val isLow = lWrist.y >= kneeY - 0.04f
                 val isHigh = lWrist.y <= hipMid.y - 0.03f
                 detectedHeightRatio = ((lWrist.y - hipMid.y) / (kneeY - hipMid.y).coerceAtLeast(0.05f)).coerceIn(0f, 1.5f)
-                recordRep("LEFT", frame.timestampMs, isLow, isHigh, lWrist.x > hipMid.x + 0.03f, stanceWidth / shoulderWidth)
+                recordRep("LEFT", frame.timestampMs, isLow, isHigh, lWrist.x > hipMid.x + 0.03f, stanceRatio)
                 cue = "Left-hand snap detected (${dribblesPerMin()} BPM)"
             }
         }
@@ -123,7 +137,7 @@ class DribblingAnalyzer {
                 crossoverReps++
                 totalReps++
                 currentStyle = when {
-                    stanceWidth / shoulderWidth > 1.35f -> DribbleStyle.BETWEEN_LEGS
+                    stanceRatio > 1.35f -> DribbleStyle.BETWEEN_LEGS
                     abs(rWrist.z - hipMid.z) > 0.08f || abs(lWrist.z - hipMid.z) > 0.08f -> DribbleStyle.BEHIND_BACK
                     else -> DribbleStyle.CROSSOVER
                 }
@@ -138,15 +152,21 @@ class DribblingAnalyzer {
             val crossBonus = (crossoverReps * 3f).coerceAtMost(15f)
             (cadenceScore + balanceBonus + crossBonus).roundToInt().coerceIn(40, 100)
         }
+        val weakReps = if (preferRightHand) leftReps else rightReps
+        val domReps = if (preferRightHand) rightReps else leftReps
 
         return DribblingTelemetry(
             detectedStyle = currentStyle,
             totalReps = totalReps,
             rightHandReps = rightReps,
             leftHandReps = leftReps,
+            weakHandReps = weakReps,
+            dominantHandReps = domReps,
+            preferRightHand = preferRightHand,
             crossoverReps = crossoverReps,
             dribblesPerMinute = bpm,
             dribbleHeightRatio = detectedHeightRatio,
+            stanceRatio = stanceRatio,
             controlScore = score,
             liveCue = cue
         )

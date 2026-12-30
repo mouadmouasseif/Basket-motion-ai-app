@@ -149,6 +149,10 @@ service cloud.firestore {
              data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
              data.mode in ['1v1', '3v3', '5v5'] &&
              data.category in ['SHOOTING', 'DRIBBLING', 'MOVES'] &&
+             (!('format' in data) || data.format in ['SINGLE', 'BEST_OF_3', 'BRACKET_4']) &&
+             (!('currentRound' in data) || (data.currentRound is int && data.currentRound >= 1 && data.currentRound <= 5)) &&
+             (!('roundHistory' in data) || isBoundedStringList(data.roundHistory, 12, 220)) &&
+             (!('bracketMatches' in data) || isBoundedStringList(data.bracketMatches, 8, 220)) &&
              data.targetReps is int && data.targetReps >= 1 && data.targetReps <= 500 &&
              data.status in ['open', 'active', 'completed', 'cancelled'] &&
              isBoundedStringList(data.participantUids, 10, 128) &&
@@ -359,7 +363,7 @@ service cloud.firestore {
                        incoming().creatorId == request.auth.uid &&
                        incoming().status == 'open' &&
                        incoming().keys().hasAll(['creatorId', 'creatorName', 'title', 'mode', 'category', 'targetReps', 'status', 'participantUids', 'openLobby', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'title', 'mode', 'category', 'targetReps', 'status', 'participantUids', 'participantScores', 'winnerId', 'openLobby', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'title', 'mode', 'category', 'format', 'currentRound', 'roundHistory', 'bracketMatches', 'targetReps', 'status', 'participantUids', 'participantScores', 'winnerId', 'openLobby', 'createdAt', 'updatedAt']) &&
                        isValidChallenge(incoming());
 
       allow update: if isSignedIn() && isValidId(challengeId) && isValidChallenge(incoming()) &&
@@ -367,6 +371,7 @@ service cloud.firestore {
                        incoming().creatorId == existing().creatorId &&
                        incoming().mode == existing().mode &&
                        incoming().category == existing().category &&
+                       (!('format' in existing()) || incoming().format == existing().format) &&
                        incoming().createdAt == existing().createdAt && (
                          // Action 1: Player joins open lobby
                          (existing().status == 'open' &&
@@ -375,11 +380,11 @@ service cloud.firestore {
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.size() == existing().participantUids.size() + 1 &&
                           incoming().status in ['open', 'active'] &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'status', 'openLobby', 'updatedAt'])) ||
-                         // Action 2: Participant submits score / completes match
+                          incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'status', 'openLobby', 'bracketMatches', 'updatedAt'])) ||
+                         // Action 2: Participant submits score / advances round or bracket / completes match
                          (request.auth.uid in existing().participantUids &&
                           incoming().participantUids == existing().participantUids &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['participantScores', 'status', 'winnerId', 'openLobby', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['participantScores', 'status', 'winnerId', 'openLobby', 'currentRound', 'roundHistory', 'bracketMatches', 'updatedAt'])) ||
                          // Action 3: Creator cancels open challenge
                          (request.auth.uid == existing().creatorId &&
                           existing().status == 'open' &&

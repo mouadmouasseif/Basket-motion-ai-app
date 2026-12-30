@@ -587,4 +587,113 @@
     <string name="scrubber_other_recordings_title">Saved Frame Replays</string>
     <string name="scrubber_recording_meta_fmt">%1$d frames • %2$s</string>
     <string name="scrubber_active_badge">VIEWING</string>
+
+    <!-- Visual Biomechanics Heatmap & Shooting Arcs -->
+    <string name="heatmap_title">Biomechanics Heatmap &amp; Arcs</string>
+    <string name="heatmap_subtitle_fmt">Joint strain &amp; release trajectories across %1$d session(s)</string>
+    <string name="heatmap_empty_desc">Record sessions in AI Camera to map joint strain hotspots and shooting release arcs.</string>
+    <string name="heatmap_peak_strain_badge">PEAK STRAIN %1$d%%</string>
+    <string name="heatmap_tab_joints">Joint Stress Map</string>
+    <string name="heatmap_tab_arcs">Shooting Arcs</string>
+    <string name="heatmap_severity_optimal">Optimal</string>
+    <string name="heatmap_severity_moderate">Moderate</string>
+    <string name="heatmap_severity_high">High Strain</string>
+    <string name="heatmap_zone_metrics_fmt">Mechanical Strain: %1$d%% • Avg Form Score: %2$d/100</string>
+    <string name="heatmap_ideal_arc_legend">- - Dashed: NBA Ideal Release Curve</string>
+    <string name="heatmap_source_measured">MEASURED REPLAY</string>
+    <string name="heatmap_source_telemetry">TELEMETRY MODEL</string>
+    <string name="heatmap_arcs_empty">Complete a shooting session or import a drill video to plot your release arc trajectory.</string>
+    <string name="heatmap_arc_stats_fmt">%1$d° release • %2$d%% apex • %3$d/100</string>
+    <string name="heatmap_zone_shoulders">Shoulders &amp; Core</string>
+    <string name="heatmap_zone_elbow">Shooting Elbow</string>
+    <string name="heatmap_zone_wrist">Wrist &amp; Release</string>
+    <string name="heatmap_zone_knees">Knees</string>
+    <string name="heatmap_zone_ankles">Ankles &amp; Base</string>
+    <string name="heatmap_advice_optimal">Low mechanical strain — joint alignment is well balanced across recent sessions.</string>
+    <string name="heatmap_advice_shoulders">Square shoulders over hips on catch and eliminate lateral torso lean during ascent.</string>
+    <string name="heatmap_advice_elbow">Keep your shooting elbow tucked near 90° in the shot pocket before rising straight up.</string>
+    <string name="heatmap_advice_wrist">Finish with full elbow extension and hold a relaxed gooseneck wrist snap after release.</string>
+    <string name="heatmap_advice_knees">Load smoothly into a symmetrical 120°–130° knee bend to avoid stiff jump-shot force.</string>
+    <string name="heatmap_advice_ankles">Widen foot base slightly past shoulder width for balanced takeoff and soft landings.</string>
+
+    <!-- Firebase AI Real-Time TTS Voice Coach -->
+    <string name="settings_voice_coach_title">Firebase AI Voice Coach</string>
+    <string name="settings_voice_coach_desc">Speak real-time shooting form cues during live AI Camera drills</string>
+    <string name="camera_cue_voice_coach">AI Voice</string>
+    <string name="voice_coach_offline_hint">AI Voice Coach requires an internet connection (offline rep beeps still work).</string>
+    <string name="voice_coach_live_pill_fmt">AI Coach: %1$s</string>
+    <string name="voice_coach_speaking_badge">SPEAKING</string>
+
+    <!-- Hand Calibration & Shot Clock Drill Modes -->
+    <string name="hand_calibration_left">L Hand</string>
+    <string name="hand_calibration_right">R Hand</string>
+    <string name="shot_clock_open">Open Drill</string>
+    <string name="shot_clock_corner_60s">60s Corner</string>
+    <string name="shot_clock_ft_10">10-Rep FT</string>
+    <string name="shot_clock_dribble_45s">45s Handle</string>
+    <string name="shot_clock_moves_45s">45s Moves</string>
+    <string name="shot_clock_complete_badge">CLOCK COMPLETE</string>
+    <string name="shot_clock_save_completed">Save Timed Drill</string>
+
+    <!-- Side-by-Side Ghost Form Comparison & Dribbling/Moves Scrubbing -->
+    <string name="ghost_compare_title">Ghost Form Comparison</string>
+    <string name="ghost_mode_off">Off</string>
+    <string name="ghost_legend_pro">NBA Pro Ideal</string>
+    <string name="ghost_legend_apex">High-Arc Scorer</string>
+    <string name="ghost_legend_quick">Quick Trigger</string>
+    <string name="ghost_mode_replay_fmt">Replay: %1$s</string>
+    <string name="ghost_metric_elbow">Elbow</string>
+    <string name="ghost_metric_wrist">Wrist</string>
+    <string name="ghost_metric_knee">Knee</string>
+    <string name="scrubber_jump_wide_base">Wide Base</string>
+    <string name="scrubber_jump_low_dribble">Low Dribble</string>
+    <string name="scrubber_stance_card_title">Stance Base Width</string>
+    <string name="scrubber_stance_good">Wide, grounded athletic base.</string>
+    <string name="scrubber_stance_fix">Widen feet beyond shoulder width for balance.</string>
+    <string name="scrubber_knee_card_title">Knee Load Flexion</string>
+    <string name="scrubber_knee_good">Balanced 110°–138° athletic knee bend.</string>
+    <string name="scrubber_knee_fix">Drop hips slightly deeper for explosive push-off.</string>
+
+    <!-- Smart Workout Reminders & Rest Timer -->
+    <string name="rest_timer_title">Set Rest Timer</string>
+    <string name="rest_timer_subtitle">Recover between shooting or conditioning sets</string>
+    <string name="rest_timer_done">TIME UP — NEXT SET</string>
+    <string name="rest_timer_start">Start</string>
+    <string name="rest_timer_pause">Pause</string>
+    <string name="rest_timer_reset">Reset</string>
+    <string name="rest_timer_default_label">Default Rest Interval</string>
+    <string name="reminders_section_title">Smart Workout Reminders</string>
+    <string name="reminders_toggle_title">Active Weekly Plan Alerts</string>
+    <string name="reminders_toggle_desc">Local reminders synced to unfinished days in your pinned Weekly Plan</string>
+    <string name="reminders_permission_denied">Notification permission is off — enable alerts in Android Settings.</string>
+    <string name="reminders_time_label">Reminder Time</string>
+    <string name="reminders_next_fmt">Next: %1$s at %2$s (%3$s)</string>
+    <string name="reminders_no_plan_hint">Pin a Personal Train weekly plan to schedule day-specific alerts.</string>
+    <string name="reminders_test_button">Send Test Reminder</string>
+    <string name="reminders_pill_on_fmt">Alert %1$s</string>
+    <string name="reminders_pill_off">Alert Off</string>
+
+    <!-- Multi-Round 1v1, Brackets & Season Records -->
+    <string name="season_record_title">Season Record</string>
+    <string name="season_record_wl_fmt">%1$dW – %2$dL – %3$dT</string>
+    <string name="season_streak_fmt">%1$d Streak</string>
+    <string name="season_trophies_fmt">%1$d Trophies</string>
+    <string name="contest_format_label">Contest Format</string>
+    <string name="contest_format_single">Single Match</string>
+    <string name="contest_format_bo3">Best of 3 (OT)</string>
+    <string name="contest_format_bo3_short">BO3</string>
+    <string name="contest_format_bracket">4P Bracket</string>
+    <string name="contest_format_bracket_short">4P BRACKET</string>
+    <string name="contest_round_pill_fmt">ROUND %1$d / 3</string>
+    <string name="contest_ot_pill_fmt">OT %1$d</string>
+    <string name="contest_ot_header">SUDDEN-DEATH OVERTIME</string>
+    <string name="contest_series_header">BEST-OF-3 SERIES</string>
+    <string name="contest_round_tied_ot">Tied! Automatic Sudden-Death OT triggered</string>
+    <string name="contest_series_hint">Both players submit scores to lock each round; ties trigger OT.</string>
+    <string name="contest_bracket_tree_title">4-Player Elimination Bracket</string>
+    <string name="contest_bracket_roster_fmt">%1$d / %2$d Players</string>
+    <string name="contest_bracket_tbd">TBD</string>
+    <string name="contest_bracket_sf1">Semifinal 1</string>
+    <string name="contest_bracket_sf2">Semifinal 2</string>
+    <string name="contest_bracket_final">Championship Final</string>
 </resources>

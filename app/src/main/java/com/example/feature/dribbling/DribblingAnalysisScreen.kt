@@ -48,8 +48,10 @@ import com.example.domain.model.TrainingSession
 @Composable
 fun DribblingAnalysisScreen(
     sessions: List<TrainingSession>,
+    recordedSessionIds: Set<String> = emptySet(),
     onStartLiveDribbling: () -> Unit,
     onOpenDribblingCoach: () -> Unit,
+    onOpenFrameScrubber: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val dribblingSessions = sessions.filter { it.moduleType == "DRIBBLING" }
@@ -129,6 +131,29 @@ fun DribblingAnalysisScreen(
                             text = stringResource(R.string.dribbling_coach_cta),
                             color = TextPrimary
                         )
+                    }
+                    val firstReplayId = dribblingSessions.firstOrNull { it.id in recordedSessionIds }?.id
+                    if (firstReplayId != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { onOpenFrameScrubber(firstReplayId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("dribbling_open_scrubber_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Speed,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.scrubber_open_studio_cta),
+                                color = ElectricCyan
+                            )
+                        }
                     }
                 }
             }

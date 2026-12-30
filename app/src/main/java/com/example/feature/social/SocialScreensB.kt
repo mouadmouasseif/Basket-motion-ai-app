@@ -84,7 +84,10 @@ import com.example.core.designsystem.TextSecondary
 import androidx.compose.material.icons.filled.SportsBasketball
 import com.example.core.designsystem.CharcoalElevated
 import com.example.core.designsystem.CrimsonAlert
+import com.example.core.social.ContestFormat
 import com.example.core.social.ContestFriend
+import com.example.core.social.computePlayerSeasonRecord
+import com.example.core.social.maxPlayersForMode
 import com.example.core.social.resolveContestInviteCandidates
 import com.example.domain.model.Challenge
 import com.example.domain.model.NotificationItem
@@ -471,8 +474,8 @@ fun ChallengesScreen(
     state: UiState<SocialBundle>,
     currentUserId: String,
     feedbackMessage: String?,
-    onCreateChallenge: (title: String, mode: String, category: String, targetReps: Int) -> Unit,
-    onStartShootingContest: (title: String, targetReps: Int, invitedFriendUid: String?) -> Unit,
+    onCreateChallenge: (title: String, mode: String, category: String, targetReps: Int, format: String) -> Unit,
+    onStartShootingContest: (title: String, targetReps: Int, invitedFriendUid: String?, format: String) -> Unit,
     onOpenArena: (challengeId: String) -> Unit,
     onAcceptInvite: (NotificationItem) -> Unit,
     onJoinChallenge: (Challenge) -> Unit,
@@ -555,7 +558,52 @@ fun ChallengesScreen(
                         }
                     }
 
-                    // Featured Live 1v1 Shooting Contest Hero Card
+                    // Season W-L Banner
+                    item {
+                        val season = remember(state.data.challenges, currentUserId) {
+                            computePlayerSeasonRecord(state.data.challenges, currentUserId)
+                        }
+                        GlassCourtCard(
+                            accentColor = ElectricCyan.copy(alpha = 0.45f),
+                            modifier = Modifier.testTag("challenges_season_record")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.season_record_title),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ElectricCyan
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.season_record_wl_fmt,
+                                            season.wins,
+                                            season.losses,
+                                            season.ties
+                                        ),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StatusPill(
+                                        text = stringResource(R.string.season_streak_fmt, season.currentStreak),
+                                        color = if (season.currentStreak > 0) EmeraldSuccess else TextSecondary
+                                    )
+                                    StatusPill(
+                                        text = stringResource(R.string.season_trophies_fmt, season.tournamentsWon),
+                                        color = CourtGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Featured Live Shooting Contest / Bracket Hero Card
                     item {
                         GlassCourtCard(
                             accentColor = CourtGold.copy(alpha = 0.7f),
@@ -568,7 +616,7 @@ fun ChallengesScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StatusPill(text = stringResource(R.string.contest_status_live), color = CrimsonAlert)
-                                StatusPill(text = "1v1 • AI CAMERA", color = ElectricCyan)
+                                StatusPill(text = "1v1 • BO3 • 4P BRACKET", color = ElectricCyan)
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
@@ -687,7 +735,17 @@ fun ChallengesScreen(
                                 ) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         StatusPill(text = challenge.mode, color = modeAccent)
-                                        StatusPill(text = challenge.category, color = TextSecondary)
+                                        when (ContestFormat.fromWire(challenge.format)) {
+                                            ContestFormat.BEST_OF_3 -> StatusPill(
+                                                text = stringResource(R.string.contest_format_bo3_short),
+                                                color = ElectricCyan
+                                            )
+                                            ContestFormat.BRACKET_4 -> StatusPill(
+                                                text = stringResource(R.string.contest_format_bracket_short),
+                                                color = CourtGold
+                                            )
+                                            ContestFormat.SINGLE -> StatusPill(text = challenge.category, color = TextSecondary)
+                                        }
                                     }
                                     StatusPill(
                                         text = when (challenge.status) {
@@ -709,8 +767,9 @@ fun ChallengesScreen(
                                     color = TextPrimary
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
+                                val cap = maxPlayersForMode(challenge.mode, challenge.format)
                                 Text(
-                                    text = "${challenge.creatorName} • ${challenge.targetReps} reps • ${challenge.participantUids.size}",
+                                    text = "${challenge.creatorName} • ${challenge.targetReps} reps • ${challenge.participantUids.size}/$cap",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary
                                 )
@@ -772,6 +831,7 @@ fun ChallengesScreen(
         var title by remember { mutableStateOf("") }
         var mode by remember { mutableStateOf("1v1") }
         var category by remember { mutableStateOf("SHOOTING") }
+        var format by remember { mutableStateOf(ContestFormat.SINGLE) }
         var repsInput by remember { mutableStateOf("25") }
 
         AlertDialog(
@@ -787,14 +847,38 @@ fun ChallengesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("challenge_title_input")
                     )
-                    Text(stringResource(R.string.challenges_mode_label), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text(stringResource(R.string.contest_format_label), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("1v1", "3v3", "5v5").forEach { m ->
+                        ContestFormat.entries.forEach { fmt ->
                             FilterChip(
-                                selected = mode == m,
-                                onClick = { mode = m },
-                                label = { Text(m) }
+                                selected = format == fmt,
+                                onClick = {
+                                    format = fmt
+                                    if (fmt != ContestFormat.SINGLE) mode = "1v1"
+                                },
+                                label = {
+                                    Text(
+                                        when (fmt) {
+                                            ContestFormat.SINGLE -> stringResource(R.string.contest_format_single)
+                                            ContestFormat.BEST_OF_3 -> stringResource(R.string.contest_format_bo3)
+                                            ContestFormat.BRACKET_4 -> stringResource(R.string.contest_format_bracket)
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.testTag("create_format_chip_${fmt.wireValue}")
                             )
+                        }
+                    }
+                    if (format == ContestFormat.SINGLE) {
+                        Text(stringResource(R.string.challenges_mode_label), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("1v1", "3v3", "5v5").forEach { m ->
+                                FilterChip(
+                                    selected = mode == m,
+                                    onClick = { mode = m },
+                                    label = { Text(m) }
+                                )
+                            }
                         }
                     }
                     Text(stringResource(R.string.challenges_category_label), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
@@ -824,7 +908,8 @@ fun ChallengesScreen(
                             title,
                             mode,
                             category,
-                            repsInput.toIntOrNull() ?: 25
+                            repsInput.toIntOrNull() ?: 25,
+                            format.wireValue
                         )
                         showCreateDialog = false
                     },
@@ -897,6 +982,7 @@ fun ChallengesScreen(
         }
         var title by remember { mutableStateOf("1v1 Shooting Showdown") }
         var targetReps by remember { mutableStateOf(15) }
+        var selectedFormat by remember { mutableStateOf(ContestFormat.SINGLE) }
         var selectedFriendUid by remember { mutableStateOf<String?>(null) }
 
         AlertDialog(
@@ -914,6 +1000,33 @@ fun ChallengesScreen(
                             .fillMaxWidth()
                             .testTag("quick_contest_title_input")
                     )
+                    Text(
+                        text = stringResource(R.string.contest_format_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ContestFormat.entries.forEach { fmt ->
+                            FilterChip(
+                                selected = selectedFormat == fmt,
+                                onClick = { selectedFormat = fmt },
+                                label = {
+                                    Text(
+                                        when (fmt) {
+                                            ContestFormat.SINGLE -> stringResource(R.string.contest_format_single)
+                                            ContestFormat.BEST_OF_3 -> stringResource(R.string.contest_format_bo3)
+                                            ContestFormat.BRACKET_4 -> stringResource(R.string.contest_format_bracket)
+                                        }
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ElectricCyan,
+                                    selectedLabelColor = ObsidianBg
+                                ),
+                                modifier = Modifier.testTag("quick_format_chip_${fmt.wireValue}")
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.challenges_target_reps_label),
                         style = MaterialTheme.typography.labelMedium,
@@ -947,7 +1060,7 @@ fun ChallengesScreen(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 180.dp),
+                                .heightIn(max = 160.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
@@ -987,7 +1100,7 @@ fun ChallengesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onStartShootingContest(title, targetReps, selectedFriendUid)
+                        onStartShootingContest(title, targetReps, selectedFriendUid, selectedFormat.wireValue)
                         showQuickContestDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CourtGold, contentColor = ObsidianBg),

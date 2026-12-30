@@ -1,5 +1,10 @@
 package com.example.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,10 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.core.common.AppLanguage
 import com.example.core.database.UserSettingsState
@@ -57,6 +66,9 @@ import com.example.core.designsystem.ObsidianBg
 import com.example.core.designsystem.StatusPill
 import com.example.core.designsystem.TextPrimary
 import com.example.core.designsystem.TextSecondary
+import com.example.core.notifications.WorkoutReminderScheduler
+import com.example.core.notifications.computeNextReminderTrigger
+import com.example.core.notifications.formatReminderTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,7 +80,11 @@ fun SettingsScreen(
     onToggleAngles: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleAudioCues: (Boolean) -> Unit = {},
+    onToggleVoiceCoach: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleWorkoutReminder: (Boolean) -> Unit = {},
+    onSetWorkoutReminderTime: (Int, Int) -> Unit = { _, _ -> },
+    onSetRestTimerSeconds: (Int) -> Unit = {},
     onTogglePublicProfile: (Boolean) -> Unit,
     isDeviceOnline: Boolean = true,
     isGuestOffline: Boolean = false,
@@ -81,6 +97,40 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var notificationDeniedNotice by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            notificationDeniedNotice = false
+            onToggleWorkoutReminder(true)
+        } else {
+            notificationDeniedNotice = true
+            onToggleWorkoutReminder(false)
+        }
+    }
+
+    fun requestOrEnableReminder(targetEnabled: Boolean) {
+        if (!targetEnabled) {
+            notificationDeniedNotice = false
+            onToggleWorkoutReminder(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        notificationDeniedNotice = false
+        onToggleWorkoutReminder(true)
+    }
 
     Column(
         modifier = modifier
@@ -213,6 +263,158 @@ fun SettingsScreen(
                 }
             }
 
+            // Smart Workout Reminders & Rest Timer
+            item {
+                val nextTrigger = remember(
+                    settings.activeWeeklyPlan,
+                    settings.workoutReminderEnabled,
+                    settings.workoutReminderHour,
+                    settings.workoutReminderMinute
+                ) {
+                    if (settings.workoutReminderEnabled) {
+                        computeNextReminderTrigger(
+                            plan = settings.activeWeeklyPlan,
+                            hour = settings.workoutReminderHour,
+                            minute = settings.workoutReminderMinute
+                        )
+                    } else null
+                }
+                val timePresets = listOf(7 to 30, 12 to 30, 18 to 0, 20 to 0)
+                val restPresets = listOf(30, 45, 60, 90)
+
+                GlassCourtCard(
+                    accentColor = if (settings.workoutReminderEnabled) EmeraldSuccess.copy(alpha = 0.55f) else CourtGold.copy(alpha = 0.45f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Alarm, contentDescription = null, tint = CourtGold)
+                            Text(
+                                text = stringResource(R.string.reminders_section_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
+                            )
+                        }
+                        StatusPill(
+                            text = formatReminderTime(settings.workoutReminderHour, settings.workoutReminderMinute),
+                            color = if (settings.workoutReminderEnabled) EmeraldSuccess else TextSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SettingSwitchRow(
+                        title = stringResource(R.string.reminders_toggle_title),
+                        subtitle = stringResource(R.string.reminders_toggle_desc),
+                        checked = settings.workoutReminderEnabled,
+                        onCheckedChange = ::requestOrEnableReminder,
+                        switchTag = "settings_workout_reminder_switch"
+                    )
+                    if (notificationDeniedNotice) {
+                        Text(
+                            text = stringResource(R.string.reminders_permission_denied),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrimsonAlert
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.reminders_time_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        timePresets.forEach { (hr, min) ->
+                            val selected = settings.workoutReminderHour == hr && settings.workoutReminderMinute == min
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetWorkoutReminderTime(hr, min) },
+                                label = { Text(formatReminderTime(hr, min)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CourtGold,
+                                    selectedLabelColor = ObsidianBg
+                                ),
+                                modifier = Modifier.testTag("reminder_time_${hr}_$min")
+                            )
+                        }
+                    }
+                    if (nextTrigger != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.reminders_next_fmt,
+                                nextTrigger.dayLabel,
+                                formatReminderTime(settings.workoutReminderHour, settings.workoutReminderMinute),
+                                nextTrigger.focusTitle
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldSuccess
+                        )
+                    } else if (settings.workoutReminderEnabled && settings.activeWeeklyPlan == null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.reminders_no_plan_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CourtAmber
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                WorkoutReminderScheduler.sendPreviewNotification(
+                                    context = context,
+                                    plan = settings.activeWeeklyPlan,
+                                    languageCode = settings.language.code
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_test_reminder_button")
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = CourtGold)
+                        Spacer(modifier = Modifier.padding(4.dp))
+                        Text(stringResource(R.string.reminders_test_button), color = CourtGold)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.rest_timer_default_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        restPresets.forEach { sec ->
+                            FilterChip(
+                                selected = settings.restTimerSeconds == sec,
+                                onClick = { onSetRestTimerSeconds(sec) },
+                                label = { Text("${sec}s") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ElectricCyan,
+                                    selectedLabelColor = ObsidianBg
+                                ),
+                                modifier = Modifier.testTag("settings_rest_preset_$sec")
+                            )
+                        }
+                    }
+                }
+            }
+
             // AI Vision Settings
             item {
                 GlassCourtCard(accentColor = ElectricCyan.copy(alpha = 0.45f)) {
@@ -245,6 +447,12 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_audio_cues_desc),
                         checked = settings.audioCueEnabled,
                         onCheckedChange = onToggleAudioCues
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_voice_coach_title),
+                        subtitle = stringResource(R.string.settings_voice_coach_desc),
+                        checked = settings.voiceCoachEnabled,
+                        onCheckedChange = onToggleVoiceCoach
                     )
                 }
             }
@@ -372,7 +580,8 @@ private fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    switchTag: String? = null
 ) {
     Row(
         modifier = Modifier
@@ -385,6 +594,10 @@ private fun SettingSwitchRow(
             Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier
+        )
     }
 }

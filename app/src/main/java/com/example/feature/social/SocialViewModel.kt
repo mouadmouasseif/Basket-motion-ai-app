@@ -119,9 +119,16 @@ class SocialViewModel(
         }
     }
 
-    fun createChallenge(title: String, mode: String, category: String, targetReps: Int, creatorName: String) {
+    fun createChallenge(
+        title: String,
+        mode: String,
+        category: String,
+        targetReps: Int,
+        creatorName: String,
+        format: String = com.example.core.social.ContestFormat.SINGLE.wireValue
+    ) {
         viewModelScope.launch {
-            val res = socialRepository.createChallenge(title, mode, category, targetReps, creatorName)
+            val res = socialRepository.createChallenge(title, mode, category, targetReps, creatorName, format)
             _feedbackMessage.value = res.fold(
                 onSuccess = { "$mode challenge lobby created" },
                 onFailure = { it.localizedMessage ?: "Failed to create challenge" }
@@ -134,6 +141,7 @@ class SocialViewModel(
         targetReps: Int,
         creatorName: String,
         invitedFriendUid: String? = null,
+        format: String = com.example.core.social.ContestFormat.SINGLE.wireValue,
         onCreated: (String) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -141,13 +149,14 @@ class SocialViewModel(
                 title = title,
                 targetReps = targetReps,
                 creatorName = creatorName,
-                invitedFriendUid = invitedFriendUid
+                invitedFriendUid = invitedFriendUid,
+                format = format
             )
             res.onSuccess { challengeId ->
                 _feedbackMessage.value = if (!invitedFriendUid.isNullOrBlank()) {
-                    "1v1 Shooting Contest live! Invite sent."
+                    "Shooting Contest live! Invite sent."
                 } else {
-                    "1v1 Shooting Contest lobby live!"
+                    "Shooting Contest lobby live!"
                 }
                 onCreated(challengeId)
             }.onFailure { err ->
@@ -183,12 +192,22 @@ class SocialViewModel(
         }
     }
 
+    fun triggerOvertimeTiebreaker(challengeId: String) {
+        viewModelScope.launch {
+            val res = socialRepository.triggerOvertimeTiebreaker(challengeId)
+            _feedbackMessage.value = res.fold(
+                onSuccess = { "Sudden-Death Overtime started!" },
+                onFailure = { it.localizedMessage ?: "Could not start OT" }
+            )
+        }
+    }
+
     fun finalizeContest(challengeId: String, finalScore: Int? = null) {
         viewModelScope.launch {
             val res = socialRepository.finalizeContest(challengeId, finalScore)
             _feedbackMessage.value = res.fold(
-                onSuccess = { "Contest finalized!" },
-                onFailure = { it.localizedMessage ?: "Failed to finish contest" }
+                onSuccess = { "Round / Contest updated!" },
+                onFailure = { it.localizedMessage ?: "Failed to update contest" }
             )
         }
     }

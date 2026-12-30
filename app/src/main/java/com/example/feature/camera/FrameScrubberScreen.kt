@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.ai.AngleFeedbackZone
 import com.example.core.ai.BodyJoint
+import com.example.core.ai.GhostComparisonMetrics
+import com.example.core.ai.GhostLegendPreset
 import com.example.core.ai.KeyPhaseMarkers
 import com.example.core.ai.NormalizedJoint
 import com.example.core.ai.PoseFrame
@@ -91,9 +93,14 @@ import com.example.core.ai.RecordedPoseFrame
 import com.example.core.ai.RecordedSessionReplay
 import com.example.core.ai.ShootingPhase
 import com.example.core.ai.classifyElbowAngle
+import com.example.core.ai.classifyKneeFlexion
+import com.example.core.ai.classifyStanceRatio
 import com.example.core.ai.classifyWristSnap
+import com.example.core.ai.computeGhostComparisonMetrics
 import com.example.core.ai.computeWristSnapAngle
+import com.example.core.ai.findAlignedGhostFrame
 import com.example.core.ai.findKeyPhaseMarkers
+import com.example.core.ai.synthesizeLegendGhostPose
 import com.example.core.camera.PoseReplayStore
 import com.example.core.camera.VideoPoseExtractor
 import com.example.core.designsystem.BasketMotionTopBar
@@ -144,6 +151,9 @@ fun FrameScrubberScreen(
     var playbackSpeed by remember { mutableFloatStateOf(0.25f) }
     var zoomShootingArm by remember { mutableStateOf(false) }
     var useRightArm by remember { mutableStateOf(true) }
+    var ghostMode by remember { mutableStateOf("LEGEND") } // "OFF", "LEGEND", "REPLAY"
+    var legendPreset by remember { mutableStateOf(GhostLegendPreset.PRO_IDEAL) }
+    var ghostReplayId by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -241,6 +251,65 @@ fun FrameScrubberScreen(
 
     val elbowZone = classifyElbowAngle(activeElbowAngle, currentFrame?.phase.orEmpty())
     val wristZone = classifyWristSnap(activeWristSnap, currentFrame?.phase.orEmpty(), activeHasIndex)
+    val kneeAngleDeg = currentFrame?.kneeAngleDeg ?: 0f
+    val stanceRatio = currentFrame?.stanceRatio ?: 1.0f
+    val stanceZone = classifyStanceRatio(stanceRatio)
+    val kneeZone = classifyKneeFlexion(kneeAngleDeg)
+
+    val otherReplays = remember(allReplays, replay?.sessionId) {
+        allReplays.filter { it.sessionId != replay?.sessionId && it.frames.isNotEmpty() }
+    }
+    val selectedGhostReplay = remember(otherReplays, ghostReplayId) {
+        otherReplays.firstOrNull { it.sessionId == ghostReplayId } ?: otherReplays.firstOrNull()
+    }
+    val normalizedProgress = if (frames.size > 1) safeIndex.toFloat() / frames.lastIndex.toFloat() else 0f
+
+    val ghostComparison: Pair<PoseFrame?, GhostComparisonMetrics?> = remember(
+        ghostMode,
+        legendPreset,
+        selectedGhostReplay,
+        currentPose,
+        currentFrame,
+        useRightArm,
+        activeElbowAngle,
+        activeWristSnap,
+        kneeAngleDeg,
+        normalizedProgress
+    ) {
+        if (currentPose == null || ghostMode == "OFF") {
+            null to null
+        } else if (ghostMode == "REPLAY" && selectedGhostReplay != null) {
+            val aligned = findAlignedGhostFrame(currentPose, selectedGhostReplay, normalizedProgress)
+            if (aligned != null) {
+                val (gPose, gRec) = aligned
+                val metrics = computeGhostComparisonMetrics(
+                    userElbowDeg = activeElbowAngle,
+                    userWristDeg = activeWristSnap,
+                    userKneeDeg = kneeAngleDeg,
+                    ghostElbowDeg = gRec.elbowAngleDeg,
+                    ghostWristDeg = gRec.wristSnapDeg,
+                    ghostKneeDeg = gRec.kneeAngleDeg
+                )
+                gPose to metrics
+            } else null to null
+        } else {
+            val (gPose, rawMetrics) = synthesizeLegendGhostPose(
+                userFrame = currentPose,
+                phase = currentFrame?.phase.orEmpty(),
+                preferRightHand = useRightArm,
+                preset = legendPreset
+            )
+            val metrics = computeGhostComparisonMetrics(
+                userElbowDeg = activeElbowAngle,
+                userWristDeg = activeWristSnap,
+                userKneeDeg = kneeAngleDeg,
+                ghostElbowDeg = rawMetrics.ghostElbowDeg,
+                ghostWristDeg = rawMetrics.ghostWristDeg,
+                ghostKneeDeg = rawMetrics.ghostKneeDeg
+            )
+            gPose to metrics
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -443,6 +512,7 @@ fun FrameScrubberScreen(
                             if (currentPose != null) {
                                 ShootingFrameOverlayCanvas(
                                     frame = currentPose,
+                                    ghostFrame = ghostComparison.first,
                                     preferRightHand = useRightArm,
                                     zoomShootingArm = zoomShootingArm,
                                     elbowAngleDeg = activeElbowAngle,
@@ -492,14 +562,123 @@ fun FrameScrubberScreen(
                                     .padding(10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                StatusPill(
-                                    text = "ELB ${if (activeElbowAngle > 0f) "${activeElbowAngle.roundToInt()}°" else "--"}",
-                                    color = zoneColor(elbowZone)
-                                )
-                                StatusPill(
-                                    text = "WRIST ${if (activeWristSnap > 0f) "${activeWristSnap.roundToInt()}°" else "--"}",
-                                    color = zoneColor(wristZone)
-                                )
+                                if (replay?.moduleType == "DRIBBLING" || replay?.moduleType == "ADVANCED_MOVE") {
+                                    StatusPill(
+                                        text = "BASE ${(stanceRatio * 100f).roundToInt()}%",
+                                        color = zoneColor(stanceZone)
+                                    )
+                                    StatusPill(
+                                        text = "KNEE ${if (kneeAngleDeg > 0f) "${kneeAngleDeg.roundToInt()}°" else "--"}",
+                                        color = zoneColor(kneeZone)
+                                    )
+                                } else {
+                                    StatusPill(
+                                        text = "ELB ${if (activeElbowAngle > 0f) "${activeElbowAngle.roundToInt()}°" else "--"}",
+                                        color = zoneColor(elbowZone)
+                                    )
+                                    StatusPill(
+                                        text = "WRIST ${if (activeWristSnap > 0f) "${activeWristSnap.roundToInt()}°" else "--"}",
+                                        color = zoneColor(wristZone)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Side-by-Side Ghost Form Comparison Selector & Telemetry
+                    item {
+                        GlassCourtCard(
+                            accentColor = if (ghostMode == "OFF") BorderSubtle else EmeraldSuccess.copy(alpha = 0.55f),
+                            modifier = Modifier.testTag("scrubber_ghost_card")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ghost_compare_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = ghostMode == "OFF",
+                                        onClick = { ghostMode = "OFF" },
+                                        label = { Text(stringResource(R.string.ghost_mode_off)) },
+                                        modifier = Modifier.testTag("ghost_mode_off_chip")
+                                    )
+                                }
+                                items(GhostLegendPreset.entries) { preset ->
+                                    FilterChip(
+                                        selected = ghostMode == "LEGEND" && legendPreset == preset,
+                                        onClick = {
+                                            ghostMode = "LEGEND"
+                                            legendPreset = preset
+                                        },
+                                        label = { Text(ghostPresetLabel(preset)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = EmeraldSuccess,
+                                            selectedLabelColor = ObsidianBg,
+                                            containerColor = CharcoalElevated
+                                        ),
+                                        modifier = Modifier.testTag("ghost_legend_${preset.id}")
+                                    )
+                                }
+                                if (otherReplays.isNotEmpty()) {
+                                    item {
+                                        FilterChip(
+                                            selected = ghostMode == "REPLAY",
+                                            onClick = {
+                                                ghostMode = "REPLAY"
+                                                if (ghostReplayId == null) {
+                                                    ghostReplayId = selectedGhostReplay?.sessionId
+                                                }
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.ghost_mode_replay_fmt,
+                                                        selectedGhostReplay?.moveName.orEmpty().take(14)
+                                                    )
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ElectricCyan,
+                                                selectedLabelColor = ObsidianBg,
+                                                containerColor = CharcoalElevated
+                                            ),
+                                            modifier = Modifier.testTag("ghost_mode_replay_chip")
+                                        )
+                                    }
+                                }
+                            }
+                            val metrics = ghostComparison.second
+                            if (metrics != null && ghostMode != "OFF") {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    GhostDeltaStat(
+                                        label = stringResource(R.string.ghost_metric_elbow),
+                                        userVal = activeElbowAngle,
+                                        ghostVal = metrics.ghostElbowDeg,
+                                        deltaVal = metrics.elbowDeltaDeg,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GhostDeltaStat(
+                                        label = stringResource(R.string.ghost_metric_wrist),
+                                        userVal = activeWristSnap,
+                                        ghostVal = metrics.ghostWristDeg,
+                                        deltaVal = metrics.wristDeltaDeg,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    GhostDeltaStat(
+                                        label = stringResource(R.string.ghost_metric_knee),
+                                        userVal = kneeAngleDeg,
+                                        ghostVal = metrics.ghostKneeDeg,
+                                        deltaVal = metrics.kneeDeltaDeg,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -670,30 +849,87 @@ fun FrameScrubberScreen(
                                         )
                                     }
                                 }
+                                if (markers.wideStanceIndex != null) {
+                                    item {
+                                        FilterChip(
+                                            selected = safeIndex == markers.wideStanceIndex,
+                                            onClick = {
+                                                isPlaying = false
+                                                currentIndex = markers.wideStanceIndex
+                                            },
+                                            label = { Text(stringResource(R.string.scrubber_jump_wide_base)) },
+                                            modifier = Modifier.testTag("scrubber_jump_wide_base")
+                                        )
+                                    }
+                                }
+                                if (markers.lowestDribbleIndex != null && replay?.moduleType == "DRIBBLING") {
+                                    item {
+                                        FilterChip(
+                                            selected = safeIndex == markers.lowestDribbleIndex,
+                                            onClick = {
+                                                isPlaying = false
+                                                currentIndex = markers.lowestDribbleIndex
+                                            },
+                                            label = { Text(stringResource(R.string.scrubber_jump_low_dribble)) },
+                                            modifier = Modifier.testTag("scrubber_jump_low_dribble")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Detailed Frame Elbow & Wrist Snap Cards
+                    // Detailed Frame Biomechanics Cards (adapts to Shooting vs Dribbling/Moves)
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AngleDetailCard(
-                                title = stringResource(R.string.scrubber_elbow_card_title),
-                                angleDeg = activeElbowAngle,
-                                zone = elbowZone,
-                                cue = elbowCueText(elbowZone, currentFrame?.phase.orEmpty()),
-                                modifier = Modifier.weight(1f)
-                            )
-                            AngleDetailCard(
-                                title = stringResource(R.string.scrubber_wrist_card_title),
-                                angleDeg = activeWristSnap,
-                                zone = wristZone,
-                                cue = wristCueText(wristZone, activeHasIndex),
-                                modifier = Modifier.weight(1f)
-                            )
+                        if (replay?.moduleType == "DRIBBLING" || replay?.moduleType == "ADVANCED_MOVE") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AngleDetailCard(
+                                    title = stringResource(R.string.scrubber_stance_card_title),
+                                    angleDeg = stanceRatio * 100f,
+                                    zone = stanceZone,
+                                    cue = if (stanceZone == AngleFeedbackZone.OPTIMAL) {
+                                        stringResource(R.string.scrubber_stance_good)
+                                    } else {
+                                        stringResource(R.string.scrubber_stance_fix)
+                                    },
+                                    unitSuffix = "%",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AngleDetailCard(
+                                    title = stringResource(R.string.scrubber_knee_card_title),
+                                    angleDeg = kneeAngleDeg,
+                                    zone = kneeZone,
+                                    cue = if (kneeZone == AngleFeedbackZone.OPTIMAL) {
+                                        stringResource(R.string.scrubber_knee_good)
+                                    } else {
+                                        stringResource(R.string.scrubber_knee_fix)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AngleDetailCard(
+                                    title = stringResource(R.string.scrubber_elbow_card_title),
+                                    angleDeg = activeElbowAngle,
+                                    zone = elbowZone,
+                                    cue = elbowCueText(elbowZone, currentFrame?.phase.orEmpty()),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AngleDetailCard(
+                                    title = stringResource(R.string.scrubber_wrist_card_title),
+                                    angleDeg = activeWristSnap,
+                                    zone = wristZone,
+                                    cue = wristCueText(wristZone, activeHasIndex),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
 
@@ -767,6 +1003,7 @@ fun FrameScrubberScreen(
 @Composable
 private fun ShootingFrameOverlayCanvas(
     frame: PoseFrame,
+    ghostFrame: PoseFrame? = null,
     preferRightHand: Boolean,
     zoomShootingArm: Boolean,
     elbowAngleDeg: Float,
@@ -815,13 +1052,34 @@ private fun ShootingFrameOverlayCanvas(
             }
         }
 
+        // Draw Ghost Target / Comparison Skeleton behind user skeleton
+        if (ghostFrame != null) {
+            for ((aId, bId) in PoseGeometry.skeletonConnections) {
+                val ga = ghostFrame.joint(aId, 0.2f) ?: continue
+                val gb = ghostFrame.joint(bId, 0.2f) ?: continue
+                drawLine(
+                    color = EmeraldSuccess.copy(alpha = 0.45f),
+                    start = transform(ga),
+                    end = transform(gb),
+                    strokeWidth = 7f,
+                    cap = StrokeCap.Round
+                )
+            }
+            ghostFrame.joints.values.forEach { gj ->
+                if (gj.confidence >= 0.2f) {
+                    val gpt = transform(gj)
+                    drawCircle(EmeraldSuccess.copy(alpha = 0.55f), radius = 6f, center = gpt)
+                }
+            }
+        }
+
         val shootingPairs = setOf(
             shoulderId to elbowId, elbowId to shoulderId,
             elbowId to wristId, wristId to elbowId,
             wristId to indexId, indexId to wristId
         )
 
-        // Draw skeleton lines
+        // Draw user skeleton lines
         for ((aId, bId) in PoseGeometry.skeletonConnections) {
             val a = frame.joint(aId, 0.25f) ?: continue
             val b = frame.joint(bId, 0.25f) ?: continue
@@ -984,6 +1242,7 @@ private fun AngleDetailCard(
     angleDeg: Float,
     zone: AngleFeedbackZone,
     cue: String,
+    unitSuffix: String = "°",
     modifier: Modifier = Modifier
 ) {
     val accent = zoneColor(zone)
@@ -991,7 +1250,7 @@ private fun AngleDetailCard(
         Text(title, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = if (angleDeg > 0f) "${angleDeg.roundToInt()}°" else "--",
+            text = if (angleDeg > 0f) "${angleDeg.roundToInt()}$unitSuffix" else "--",
             style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, fontWeight = FontWeight.Black),
             color = accent
         )
@@ -1000,6 +1259,54 @@ private fun AngleDetailCard(
         Spacer(modifier = Modifier.height(6.dp))
         Text(cue, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
     }
+}
+
+@Composable
+private fun GhostDeltaStat(
+    label: String,
+    userVal: Float,
+    ghostVal: Float,
+    deltaVal: Float?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CharcoalElevated,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(
+                text = "${if (userVal > 0f) "${userVal.roundToInt()}°" else "--"} / ${ghostVal.roundToInt()}°",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+            if (deltaVal != null) {
+                val rounded = deltaVal.roundToInt()
+                val sign = if (rounded > 0) "+" else ""
+                val deltaColor = when {
+                    kotlin.math.abs(rounded) <= 8 -> EmeraldSuccess
+                    kotlin.math.abs(rounded) <= 18 -> CourtAmber
+                    else -> CrimsonAlert
+                }
+                Text(
+                    text = "$sign${rounded}°",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = deltaColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ghostPresetLabel(preset: GhostLegendPreset): String = when (preset) {
+    GhostLegendPreset.PRO_IDEAL -> stringResource(R.string.ghost_legend_pro)
+    GhostLegendPreset.QUICK_RELEASE -> stringResource(R.string.ghost_legend_quick)
+    GhostLegendPreset.HIGH_APEX -> stringResource(R.string.ghost_legend_apex)
 }
 
 private fun zoneColor(zone: AngleFeedbackZone): Color = when (zone) {

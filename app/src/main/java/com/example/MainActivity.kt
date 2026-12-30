@@ -457,11 +457,31 @@ private fun AuthenticatedBasketMotionShell(
                     trainingRepository = trainingRepository,
                     currentUserId = uid,
                     replayStore = replayStore,
-                    isOfflineProvider = { isGuestOffline || settings.offlineTrainingMode || !isDeviceOnline }
+                    isOfflineProvider = { isGuestOffline || settings.offlineTrainingMode || !isDeviceOnline },
+                    initialPreferRightHand = profile.dominantHand != "Left"
                 )
             }
         }
     )
+    LaunchedEffect(profile.dominantHand) {
+        visionVm.setPreferRightHand(profile.dominantHand != "Left")
+    }
+    LaunchedEffect(
+        settings.activeWeeklyPlan,
+        settings.workoutReminderEnabled,
+        settings.workoutReminderHour,
+        settings.workoutReminderMinute,
+        settings.language
+    ) {
+        com.example.core.notifications.WorkoutReminderScheduler.sync(
+            context = appContext,
+            plan = settings.activeWeeklyPlan,
+            enabled = settings.workoutReminderEnabled,
+            hour = settings.workoutReminderHour,
+            minute = settings.workoutReminderMinute,
+            languageCode = settings.language.code
+        )
+    }
     val coachVm: AiCoachViewModel = viewModel(
         key = "coach_$uid",
         factory = viewModelFactory {
@@ -501,14 +521,14 @@ private fun AuthenticatedBasketMotionShell(
     val pendingSyncCount by dashboardVm.pendingSyncCount.collectAsStateWithLifecycle()
     val liveVisionState by visionVm.liveState.collectAsStateWithLifecycle()
     val useFrontCamera by visionVm.useFrontCamera.collectAsStateWithLifecycle()
+    val preferRightHand by visionVm.preferRightHand.collectAsStateWithLifecycle()
+    val shotClockPreset by visionVm.shotClockPreset.collectAsStateWithLifecycle()
     val recordedFrameCount by visionVm.recordedFrameCount.collectAsStateWithLifecycle()
     val isSavingSession by visionVm.isSaving.collectAsStateWithLifecycle()
     val saveSessionFeedback by visionVm.saveFeedback.collectAsStateWithLifecycle()
     val lastSavedSessionId by visionVm.lastSavedSessionId.collectAsStateWithLifecycle()
     var recordedReplayIds by remember(replayStore) { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(replayStore, lastSavedSessionId) {
-        recordedReplayIds = replayStore.listRecordedSessionIds()
-    }
+    var recordedReplays by remember(replayStore) { mutableStateOf<List<com.example.core.ai.RecordedSessionReplay>>(emptyList()) }
 
     val coachMessages by coachVm.messages.collectAsStateWithLifecycle()
     val coachChatState by coachVm.chatState.collectAsStateWithLifecycle()
@@ -548,6 +568,10 @@ private fun AuthenticatedBasketMotionShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isCameraRoute = currentDestination?.hasRoute<AppRoute.AiCamera>() == true
+    LaunchedEffect(replayStore, lastSavedSessionId, currentDestination) {
+        recordedReplayIds = replayStore.listRecordedSessionIds()
+        recordedReplays = replayStore.listAllReplays()
+    }
 
     val tabs = listOf(
         NavTabItem(AppRoute.HomeDashboard, R.string.nav_home, Icons.Filled.Home, "nav_home"),
@@ -675,6 +699,13 @@ private fun AuthenticatedBasketMotionShell(
                         HomeDashboardScreen(
                             state = dashboardState,
                             activePlan = settings.activeWeeklyPlan,
+                            workoutReminderEnabled = settings.workoutReminderEnabled,
+                            workoutReminderHour = settings.workoutReminderHour,
+                            workoutReminderMinute = settings.workoutReminderMinute,
+                            restTimerSeconds = settings.restTimerSeconds,
+                            hapticsEnabled = settings.hapticFeedbackEnabled,
+                            audioCuesEnabled = settings.audioCueEnabled,
+                            onSelectRestTimerSeconds = { secs -> settingsViewModel.setRestTimerSeconds(secs) },
                             onTogglePlanDay = { idx -> settingsViewModel.toggleActivePlanDay(idx) },
                             onResetPlanWeek = { settingsViewModel.resetActivePlanWeek() },
                             onClearActivePlan = { settingsViewModel.clearActivePlan() },
@@ -795,16 +826,27 @@ private fun AuthenticatedBasketMotionShell(
                             initialFocusMove = args.focusMove,
                             liveState = liveVisionState,
                             useFrontCamera = useFrontCamera,
+                            preferRightHand = preferRightHand,
+                            shotClockPreset = shotClockPreset,
                             showSkeletonOverlay = settings.showSkeletonOverlay,
                             showAngleMetrics = settings.showAngleMetrics,
                             hapticsEnabled = settings.hapticFeedbackEnabled,
                             audioCuesEnabled = settings.audioCueEnabled,
+                            voiceCoachEnabled = settings.voiceCoachEnabled,
+                            isOffline = effectiveOffline,
+                            languageCode = settings.language.code,
                             isSaving = isSavingSession,
                             saveFeedback = saveSessionFeedback,
                             onConfigure = { mode, move -> visionVm.configureSession(mode, move) },
                             onToggleCamera = { visionVm.toggleCameraFacing() },
+                            onToggleDominantHand = { visionVm.toggleDominantHand() },
+                            onSelectShotClockPreset = { preset -> visionVm.selectShotClockPreset(preset) },
                             onToggleHaptics = { settingsViewModel.setHaptics(it) },
                             onToggleAudioCues = { settingsViewModel.setAudioCues(it) },
+                            onToggleVoiceCoach = { settingsViewModel.setVoiceCoach(it) },
+                            onSynthesizeVoiceCue = { cueKey, cueText, lang ->
+                                aiCoachRepository.synthesizeCoachingSpeech(cueKey, cueText, lang)
+                            },
                             onReset = { visionVm.resetSession() },
                             onPoseFrame = { frame -> visionVm.onPoseFrame(frame) },
                             onSaveSession = {
@@ -951,11 +993,15 @@ private fun AuthenticatedBasketMotionShell(
                     composable<AppRoute.DribblingAnalysis> {
                         DribblingAnalysisScreen(
                             sessions = sessions,
+                            recordedSessionIds = recordedReplayIds,
                             onStartLiveDribbling = {
                                 navController.navigate(AppRoute.AiCamera("DRIBBLING", "Crossover"))
                             },
                             onOpenDribblingCoach = {
                                 navController.navigate(AppRoute.SkillCoach("DRIBBLING", "Crossover"))
+                            },
+                            onOpenFrameScrubber = { sessionId ->
+                                navController.navigate(AppRoute.FrameScrubber(sessionId))
                             },
                             onBack = { navController.popBackStack() }
                         )
@@ -997,6 +1043,7 @@ private fun AuthenticatedBasketMotionShell(
                             profile = profile,
                             activePlan = settings.activeWeeklyPlan,
                             recordedSessionIds = recordedReplayIds,
+                            recordedReplays = recordedReplays,
                             onOpenFrameScrubber = { sessionId ->
                                 navController.navigate(AppRoute.FrameScrubber(sessionId))
                             },
@@ -1127,15 +1174,16 @@ private fun AuthenticatedBasketMotionShell(
                                 state = socialState,
                                 currentUserId = uid,
                                 feedbackMessage = socialFeedback,
-                                onCreateChallenge = { title, mode, category, reps ->
-                                    socialVm.createChallenge(title, mode, category, reps, profile.displayName)
+                                onCreateChallenge = { title, mode, category, reps, format ->
+                                    socialVm.createChallenge(title, mode, category, reps, profile.displayName, format)
                                 },
-                                onStartShootingContest = { title, reps, invitedUid ->
+                                onStartShootingContest = { title, reps, invitedUid, format ->
                                     socialVm.createShootingContest(
                                         title = title,
                                         targetReps = reps,
                                         creatorName = profile.displayName,
                                         invitedFriendUid = invitedUid,
+                                        format = format,
                                         onCreated = { challengeId ->
                                             navController.navigate(AppRoute.HeadToHeadArena(challengeId))
                                         }
@@ -1255,7 +1303,11 @@ private fun AuthenticatedBasketMotionShell(
                             onToggleAngles = { settingsViewModel.setAngleMetrics(it) },
                             onToggleHaptics = { settingsViewModel.setHaptics(it) },
                             onToggleAudioCues = { settingsViewModel.setAudioCues(it) },
+                            onToggleVoiceCoach = { settingsViewModel.setVoiceCoach(it) },
                             onToggleNotifications = { settingsViewModel.setNotifications(it, !effectiveOffline) },
+                            onToggleWorkoutReminder = { settingsViewModel.setWorkoutReminderEnabled(it) },
+                            onSetWorkoutReminderTime = { h, m -> settingsViewModel.setWorkoutReminderTime(h, m) },
+                            onSetRestTimerSeconds = { secs -> settingsViewModel.setRestTimerSeconds(secs) },
                             onTogglePublicProfile = { settingsViewModel.setPublicProfile(it, !effectiveOffline) },
                             isDeviceOnline = isDeviceOnline,
                             isGuestOffline = isGuestOffline,

@@ -11,6 +11,7 @@ enum class VisionMode(val title: String) {
 data class VisionLiveState(
     val mode: VisionMode = VisionMode.SHOOTING,
     val focusMove: String = "Jump Shot",
+    val preferRightHand: Boolean = true,
     val personDetected: Boolean = false,
     val poseConfidence: Float = 0f,
     val currentFrame: PoseFrame? = null,
@@ -22,16 +23,25 @@ data class VisionLiveState(
 )
 
 class MovementAnalysisEngine(
-    preferRightHand: Boolean = true
+    private var preferRightHand: Boolean = true
 ) {
     val shootingAnalyzer = ShootingAnalyzer(preferRightHand)
-    val dribblingAnalyzer = DribblingAnalyzer()
-    val advancedMovesAnalyzer = AdvancedMovesAnalyzer("crossover")
+    val dribblingAnalyzer = DribblingAnalyzer(preferRightHand)
+    val advancedMovesAnalyzer = AdvancedMovesAnalyzer("crossover", preferRightHand)
 
     private var mode = VisionMode.SHOOTING
     private var focusMove = "Jump Shot"
     private var startTimeMs = 0L
     private var frameCount = 0
+
+    fun setPreferRightHand(rightHand: Boolean) {
+        preferRightHand = rightHand
+        shootingAnalyzer.setPreferRightHand(rightHand)
+        dribblingAnalyzer.setPreferRightHand(rightHand)
+        advancedMovesAnalyzer.setPreferRightHand(rightHand)
+    }
+
+    fun isRightHanded(): Boolean = preferRightHand
 
     fun configure(newMode: VisionMode, moveName: String) {
         mode = newMode
@@ -56,12 +66,13 @@ class MovementAnalysisEngine(
         val fps = if (elapsedSec > 0) (frameCount / elapsedSec).coerceIn(1, 60) else frameCount
 
         val shootingState = if (mode == VisionMode.SHOOTING) shootingAnalyzer.processFrame(frame) else ShootingTelemetry()
-        val dribblingState = if (mode == VisionMode.DRIBBLING) dribblingAnalyzer.processFrame(frame) else DribblingTelemetry()
+        val dribblingState = if (mode == VisionMode.DRIBBLING) dribblingAnalyzer.processFrame(frame) else DribblingTelemetry(preferRightHand = preferRightHand)
         val moveState = if (mode == VisionMode.ADVANCED_MOVE) advancedMovesAnalyzer.processFrame(frame) else AdvancedMoveTelemetry(activeMoveName = focusMove)
 
         return VisionLiveState(
             mode = mode,
             focusMove = focusMove,
+            preferRightHand = preferRightHand,
             personDetected = frame.hasCoreBody,
             poseConfidence = frame.averageConfidence,
             currentFrame = frame,
@@ -74,6 +85,7 @@ class MovementAnalysisEngine(
     }
 
     fun buildSessionRecord(userId: String, state: VisionLiveState): TrainingSession {
+        val weakHandLabel = if (state.preferRightHand) "left" else "right"
         return when (state.mode) {
             VisionMode.SHOOTING -> TrainingSession(
                 userId = userId,
@@ -107,7 +119,7 @@ class MovementAnalysisEngine(
                     if (state.dribbling.crossoverReps > 0) "${state.dribbling.crossoverReps} crossovers tracked" else null
                 ),
                 improvements = listOfNotNull(
-                    if (state.dribbling.leftHandReps == 0) "Include weak-hand dribble reps" else null,
+                    if (state.dribbling.weakHandReps == 0) "Include weak-$weakHandLabel dribble reps" else null,
                     if (state.dribbling.dribblesPerMinute < 90) "Push dribble pound tempo above 90 BPM" else null
                 ),
                 modelVersion = "mlkit-pose-18.0"

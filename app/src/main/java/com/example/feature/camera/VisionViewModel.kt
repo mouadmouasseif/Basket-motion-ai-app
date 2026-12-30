@@ -6,6 +6,7 @@ import com.example.core.ai.MovementAnalysisEngine
 import com.example.core.ai.PoseFrame
 import com.example.core.ai.RecordedPoseFrame
 import com.example.core.ai.RecordedSessionReplay
+import com.example.core.ai.ShotClockPreset
 import com.example.core.ai.VisionLiveState
 import com.example.core.ai.VisionMode
 import com.example.core.ai.buildRecordedPoseFrame
@@ -20,14 +21,21 @@ class VisionViewModel(
     private val trainingRepository: TrainingRepository,
     private val currentUserId: String,
     private val replayStore: PoseReplayStore? = null,
-    private val isOfflineProvider: () -> Boolean = { false }
+    private val isOfflineProvider: () -> Boolean = { false },
+    initialPreferRightHand: Boolean = true
 ) : ViewModel() {
 
-    private val engine = MovementAnalysisEngine(preferRightHand = true)
+    private val engine = MovementAnalysisEngine(preferRightHand = initialPreferRightHand)
     private val recordedFrames = ArrayList<RecordedPoseFrame>(320)
     private var recordingStartMs = 0L
 
-    private val _liveState = MutableStateFlow(VisionLiveState())
+    private val _preferRightHand = MutableStateFlow(initialPreferRightHand)
+    val preferRightHand: StateFlow<Boolean> = _preferRightHand.asStateFlow()
+
+    private val _shotClockPreset = MutableStateFlow(ShotClockPreset.OPEN)
+    val shotClockPreset: StateFlow<ShotClockPreset> = _shotClockPreset.asStateFlow()
+
+    private val _liveState = MutableStateFlow(VisionLiveState(preferRightHand = initialPreferRightHand))
     val liveState: StateFlow<VisionLiveState> = _liveState.asStateFlow()
 
     private val _useFrontCamera = MutableStateFlow(false)
@@ -45,6 +53,27 @@ class VisionViewModel(
     private val _lastSavedSessionId = MutableStateFlow<String?>(null)
     val lastSavedSessionId: StateFlow<String?> = _lastSavedSessionId.asStateFlow()
 
+    fun setPreferRightHand(rightHand: Boolean) {
+        if (_preferRightHand.value != rightHand) {
+            _preferRightHand.value = rightHand
+            engine.setPreferRightHand(rightHand)
+            _liveState.value = _liveState.value.copy(preferRightHand = rightHand)
+        }
+    }
+
+    fun toggleDominantHand() {
+        setPreferRightHand(!_preferRightHand.value)
+    }
+
+    fun selectShotClockPreset(preset: ShotClockPreset) {
+        _shotClockPreset.value = preset
+        if (preset == ShotClockPreset.OPEN) {
+            resetSession()
+        } else {
+            configureSession(preset.recommendedMode, preset.defaultMoveName)
+        }
+    }
+
     fun configureSession(mode: VisionMode, focusMove: String) {
         engine.configure(mode, focusMove)
         recordedFrames.clear()
@@ -53,7 +82,8 @@ class VisionViewModel(
         _lastSavedSessionId.value = null
         _liveState.value = VisionLiveState(
             mode = mode,
-            focusMove = focusMove
+            focusMove = focusMove,
+            preferRightHand = _preferRightHand.value
         )
     }
 
@@ -70,7 +100,8 @@ class VisionViewModel(
         _lastSavedSessionId.value = null
         _liveState.value = VisionLiveState(
             mode = current.mode,
-            focusMove = current.focusMove
+            focusMove = current.focusMove,
+            preferRightHand = _preferRightHand.value
         )
     }
 
@@ -84,12 +115,24 @@ class VisionViewModel(
             if (recordedFrames.size >= 900) {
                 recordedFrames.removeAt(0)
             }
+            val rightHand = _preferRightHand.value
+            val stanceOverride = when (next.mode) {
+                VisionMode.DRIBBLING -> next.dribbling.stanceRatio
+                VisionMode.ADVANCED_MOVE -> next.advancedMove.stanceRatio
+                VisionMode.SHOOTING -> null
+            }
+            val dribbleHeightOverride = if (next.mode == VisionMode.DRIBBLING) {
+                next.dribbling.dribbleHeightRatio
+            } else null
+
             recordedFrames.add(
                 buildRecordedPoseFrame(
                     frame = frame,
                     startTimeMs = recordingStartMs,
-                    preferRightHand = true,
-                    phase = next.shooting.phase
+                    preferRightHand = rightHand,
+                    phase = next.shooting.phase,
+                    stanceRatioOverride = stanceOverride,
+                    dribbleHeightOverride = dribbleHeightOverride
                 )
             )
             _recordedFrameCount.value = recordedFrames.size
@@ -113,7 +156,7 @@ class VisionViewModel(
                         moduleType = stateSnapshot.mode.name,
                         moveName = stateSnapshot.focusMove,
                         recordedAtMs = System.currentTimeMillis(),
-                        preferRightHand = true,
+                        preferRightHand = _preferRightHand.value,
                         totalDurationMs = framesSnapshot.lastOrNull()?.timestampMs ?: 0L,
                         frames = framesSnapshot
                     )

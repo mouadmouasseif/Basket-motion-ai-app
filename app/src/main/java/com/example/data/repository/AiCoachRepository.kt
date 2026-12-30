@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.core.camera.DecodedPcmAudio
+import com.example.core.camera.parseTtsAudioPayload
 import com.example.domain.model.BasketMotionCatalog
 import com.example.domain.model.PlayerProfile
 import com.example.domain.model.TrainingSession
@@ -9,11 +11,16 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.InlineDataPart
+import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.SpeechConfig
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.Voice
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -27,8 +34,11 @@ import org.json.JSONObject
 private const val TAG = "AiCoachRepo"
 private const val PRIMARY_MODEL = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+private const val PRIMARY_TTS_MODEL = "gemini-3.1-flash-tts-preview"
+private const val FALLBACK_TTS_MODEL = "gemini-3.8-flash-lite-tts"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val TTS_TIMEOUT_MS = 18_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -755,5 +765,99 @@ class AiCoachRepository {
             Recent biomechanical sessions:
             $sessionsSummary
         """.trimIndent()
+    }
+
+    private val ttsModelCache = mutableMapOf<String, GenerativeModel>()
+    private val ttsAudioCache = object : LinkedHashMap<String, DecodedPcmAudio>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DecodedPcmAudio>?): Boolean =
+            size > 24
+    }
+
+    @OptIn(PublicPreviewAPI::class)
+    private fun getOrCreateTtsModel(modelName: String, bcp47Lang: String): GenerativeModel {
+        val key = "$modelName|$bcp47Lang"
+        return synchronized(ttsModelCache) {
+            ttsModelCache.getOrPut(key) {
+                val ttsConfig = generationConfig {
+                    responseModalities = listOf(ResponseModality.AUDIO)
+                    speechConfig = SpeechConfig(
+                        voice = Voice("Kore"),
+                        languageCode = bcp47Lang
+                    )
+                }
+                Firebase.ai.generativeModel(
+                    modelName = modelName,
+                    generationConfig = ttsConfig
+                )
+            }
+        }
+    }
+
+    private fun toTtsBcp47Language(languageCode: String): String = when (languageCode.lowercase().take(2)) {
+        "fr" -> "fr-FR"
+        "ar" -> "ar-XA"
+        else -> "en-US"
+    }
+
+    /**
+     * Synthesizes a concise shooting form adjustment using Firebase AI Logic Text-to-Speech
+     * (`gemini-3.1-flash-tts-preview` with fallback to `gemini-3.8-flash-lite-tts`).
+     * Uses an in-memory LRU cache keyed by language and cue key so repeat cues trigger instantly.
+     */
+    suspend fun synthesizeCoachingSpeech(
+        cueKey: String,
+        cueText: String,
+        languageCode: String
+    ): Result<DecodedPcmAudio> {
+        val normalizedLang = languageCode.lowercase().take(2)
+        val cacheKey = "$normalizedLang|$cueKey|$cueText"
+        val cached = synchronized(ttsAudioCache) { ttsAudioCache[cacheKey] }
+        if (cached != null) {
+            return Result.success(cached)
+        }
+
+        val bcp47 = toTtsBcp47Language(normalizedLang)
+        val prompt = content { text(cueText) }
+
+        return try {
+            val audio = try {
+                requestTtsAudio(getOrCreateTtsModel(PRIMARY_TTS_MODEL, bcp47), prompt)
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Primary TTS model timed out; failing over to $FALLBACK_TTS_MODEL", e)
+                requestTtsAudio(getOrCreateTtsModel(FALLBACK_TTS_MODEL, bcp47), prompt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message.orEmpty().lowercase()
+                val shouldFallback = isTransientAiFailure(e) || "not found" in msg || "404" in msg
+                if (!shouldFallback) throw e
+                Log.w(TAG, "Primary TTS model unavailable; failing over to $FALLBACK_TTS_MODEL", e)
+                requestTtsAudio(getOrCreateTtsModel(FALLBACK_TTS_MODEL, bcp47), prompt)
+            }
+
+            synchronized(ttsAudioCache) {
+                ttsAudioCache[cacheKey] = audio
+            }
+            Result.success(audio)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Firebase AI TTS synthesis failed for '$cueText'", e)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun requestTtsAudio(model: GenerativeModel, prompt: Content): DecodedPcmAudio {
+        val response = withTimeout(TTS_TIMEOUT_MS) {
+            model.generateContent(prompt)
+        }
+        val audioPart = response.candidates.firstOrNull()
+            ?.content
+            ?.parts
+            ?.filterIsInstance<InlineDataPart>()
+            ?.firstOrNull()
+            ?: throw IllegalStateException("Firebase AI TTS returned no audio payload.")
+        return parseTtsAudioPayload(audioPart.inlineData, audioPart.mimeType)
     }
 }

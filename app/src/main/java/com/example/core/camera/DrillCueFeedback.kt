@@ -84,6 +84,21 @@ class DrillCueFeedbackController(context: Context) {
         if (audioEnabled) playTone(ToneGenerator.TONE_PROP_ACK, durationMs = 200)
     }
 
+    fun triggerClockTick(hapticsEnabled: Boolean, audioEnabled: Boolean) {
+        if (hapticsEnabled) vibrateSingle(durationMs = 30L, amplitude = VibrationEffect.DEFAULT_AMPLITUDE)
+        if (audioEnabled) playTone(ToneGenerator.TONE_PROP_BEEP, durationMs = 70)
+    }
+
+    fun triggerClockBuzzer(hapticsEnabled: Boolean, audioEnabled: Boolean) {
+        if (hapticsEnabled) vibrateWaveform(longArrayOf(0L, 120L, 80L, 180L))
+        if (audioEnabled) playTone(ToneGenerator.TONE_PROP_BEEP2, durationMs = 420)
+    }
+
+    fun triggerRestTimerComplete(hapticsEnabled: Boolean, audioEnabled: Boolean) {
+        if (hapticsEnabled) vibrateWaveform(longArrayOf(0L, 80L, 60L, 120L))
+        if (audioEnabled) playTone(ToneGenerator.TONE_PROP_ACK, durationMs = 260)
+    }
+
     fun triggerReset(hapticsEnabled: Boolean) {
         lastCueTimestampMs = 0L
         if (hapticsEnabled) vibrateSingle(durationMs = 25L, amplitude = VibrationEffect.DEFAULT_AMPLITUDE)

@@ -587,4 +587,113 @@
     <string name="scrubber_other_recordings_title">Séquences Enregistrées</string>
     <string name="scrubber_recording_meta_fmt">%1$d images • %2$s</string>
     <string name="scrubber_active_badge">EN COURS</string>
+
+    <!-- Visual Biomechanics Heatmap & Shooting Arcs -->
+    <string name="heatmap_title">Carte Thermique &amp; Trajectoires</string>
+    <string name="heatmap_subtitle_fmt">Tension articulaire et arcs de lâcher sur %1$d séance(s)</string>
+    <string name="heatmap_empty_desc">Enregistrez des séances en Caméra IA pour cartographier les tensions articulaires et trajectoires.</string>
+    <string name="heatmap_peak_strain_badge">PIC TENSION %1$d%%</string>
+    <string name="heatmap_tab_joints">Tension Articulaire</string>
+    <string name="heatmap_tab_arcs">Courbes de Tir</string>
+    <string name="heatmap_severity_optimal">Optimal</string>
+    <string name="heatmap_severity_moderate">Modéré</string>
+    <string name="heatmap_severity_high">Tension Élevée</string>
+    <string name="heatmap_zone_metrics_fmt">Tension Mécanique : %1$d%% • Score Moyen : %2$d/100</string>
+    <string name="heatmap_ideal_arc_legend">- - Pointillés : Courbe Idéale NBA</string>
+    <string name="heatmap_source_measured">RALENTI MESURÉ</string>
+    <string name="heatmap_source_telemetry">MODÈLE TÉLÉMÉTRIE</string>
+    <string name="heatmap_arcs_empty">Terminez une séance de tir ou importez une vidéo pour tracer votre trajectoire de lâcher.</string>
+    <string name="heatmap_arc_stats_fmt">%1$d° lâcher • %2$d%% sommet • %3$d/100</string>
+    <string name="heatmap_zone_shoulders">Épaules &amp; Buste</string>
+    <string name="heatmap_zone_elbow">Coude de Tir</string>
+    <string name="heatmap_zone_wrist">Poignet &amp; Lâcher</string>
+    <string name="heatmap_zone_knees">Genoux</string>
+    <string name="heatmap_zone_ankles">Chevilles &amp; Appuis</string>
+    <string name="heatmap_advice_optimal">Faible tension mécanique — l\'alignement articulaire est bien équilibré sur vos dernières séances.</string>
+    <string name="heatmap_advice_shoulders">Alignez les épaules au-dessus des hanches à la réception et limitez l\'inclinaison latérale.</string>
+    <string name="heatmap_advice_elbow">Gardez le coude de tir rentré près de 90° dans la poche avant de monter verticalement.</string>
+    <string name="heatmap_advice_wrist">Terminez avec une extension complète du coude et maintenez le fouetté du poignet.</string>
+    <string name="heatmap_advice_knees">Fléchissez symétriquement les genoux vers 120°–130° pour éviter un tir rigide.</string>
+    <string name="heatmap_advice_ankles">Écartez légèrement les appuis à largeur d\'épaules pour un saut et une réception stables.</string>
+
+    <!-- Firebase AI Real-Time TTS Voice Coach -->
+    <string name="settings_voice_coach_title">Coach Vocal Firebase IA</string>
+    <string name="settings_voice_coach_desc">Annonce vocalement les corrections de tir en temps réel pendant l\'analyse caméra</string>
+    <string name="camera_cue_voice_coach">Voix IA</string>
+    <string name="voice_coach_offline_hint">Le Coach Vocal IA nécessite Internet (les bips de répétition restent actifs hors ligne).</string>
+    <string name="voice_coach_live_pill_fmt">Coach IA : %1$s</string>
+    <string name="voice_coach_speaking_badge">EN COURS</string>
+
+    <!-- Calibration Main & Mode Chrono -->
+    <string name="hand_calibration_left">Main G</string>
+    <string name="hand_calibration_right">Main D</string>
+    <string name="shot_clock_open">Libre</string>
+    <string name="shot_clock_corner_60s">Corner 60s</string>
+    <string name="shot_clock_ft_10">10 Lancers</string>
+    <string name="shot_clock_dribble_45s">Dribble 45s</string>
+    <string name="shot_clock_moves_45s">Moves 45s</string>
+    <string name="shot_clock_complete_badge">CHRONO TERMINÉ</string>
+    <string name="shot_clock_save_completed">Sauvegarder</string>
+
+    <!-- Comparaison Fantôme & Ralenti Dribble/Moves -->
+    <string name="ghost_compare_title">Comparaison Fantôme</string>
+    <string name="ghost_mode_off">Désactivé</string>
+    <string name="ghost_legend_pro">Idéal Pro NBA</string>
+    <string name="ghost_legend_apex">Tir Haut Sommet</string>
+    <string name="ghost_legend_quick">Lâcher Rapide</string>
+    <string name="ghost_mode_replay_fmt">Ralenti : %1$s</string>
+    <string name="ghost_metric_elbow">Coude</string>
+    <string name="ghost_metric_wrist">Poignet</string>
+    <string name="ghost_metric_knee">Genou</string>
+    <string name="scrubber_jump_wide_base">Appuis Larges</string>
+    <string name="scrubber_jump_low_dribble">Dribble Bas</string>
+    <string name="scrubber_stance_card_title">Largeur d\'Appuis</string>
+    <string name="scrubber_stance_good">Appuis larges et ancrés au sol.</string>
+    <string name="scrubber_stance_fix">Écartez davantage les pieds pour plus d\'équilibre.</string>
+    <string name="scrubber_knee_card_title">Flexion des Genoux</string>
+    <string name="scrubber_knee_good">Flexion athlétique équilibrée (110°–138°).</string>
+    <string name="scrubber_knee_fix">Fléchissez légèrement plus pour plus d\'explosivité.</string>
+
+    <!-- Rappels d'Entraînement & Minuteur de Repos -->
+    <string name="rest_timer_title">Chrono de Repos</string>
+    <string name="rest_timer_subtitle">Récupérez entre vos séries de tirs ou de dribble</string>
+    <string name="rest_timer_done">TEMPS ÉCOULÉ — REPRISE</string>
+    <string name="rest_timer_start">Démarrer</string>
+    <string name="rest_timer_pause">Pause</string>
+    <string name="rest_timer_reset">Réinitialiser</string>
+    <string name="rest_timer_default_label">Intervalle de Repos par Défaut</string>
+    <string name="reminders_section_title">Rappels d\'Entraînement</string>
+    <string name="reminders_toggle_title">Alertes Plan Hebdomadaire</string>
+    <string name="reminders_toggle_desc">Rappels locaux synchronisés avec les jours restants de votre plan épinglé</string>
+    <string name="reminders_permission_denied">Autorisation de notification désactivée — activez-la dans les paramètres Android.</string>
+    <string name="reminders_time_label">Heure du Rappel</string>
+    <string name="reminders_next_fmt">Prochain : %1$s à %2$s (%3$s)</string>
+    <string name="reminders_no_plan_hint">Épinglez un plan hebdomadaire pour programmer des alertes ciblées.</string>
+    <string name="reminders_test_button">Tester la Notification</string>
+    <string name="reminders_pill_on_fmt">Rappel %1$s</string>
+    <string name="reminders_pill_off">Rappel Off</string>
+
+    <!-- Séries BO3, Tournois 4J & Bilan Saison -->
+    <string name="season_record_title">Bilan de Saison</string>
+    <string name="season_record_wl_fmt">%1$dV – %2$dD – %3$dN</string>
+    <string name="season_streak_fmt">%1$d Série</string>
+    <string name="season_trophies_fmt">%1$d Trophées</string>
+    <string name="contest_format_label">Format du Match</string>
+    <string name="contest_format_single">Match Simple</string>
+    <string name="contest_format_bo3">Meilleur des 3 (OT)</string>
+    <string name="contest_format_bo3_short">BO3</string>
+    <string name="contest_format_bracket">Tournoi 4J</string>
+    <string name="contest_format_bracket_short">TOURNOI 4J</string>
+    <string name="contest_round_pill_fmt">MANCHE %1$d / 3</string>
+    <string name="contest_ot_pill_fmt">PROL %1$d</string>
+    <string name="contest_ot_header">PROLONGATION MORT SUBITE</string>
+    <string name="contest_series_header">SÉRIE AU MEILLEUR DES 3</string>
+    <string name="contest_round_tied_ot">Égalité ! Prolongation mort subite lancée</string>
+    <string name="contest_series_hint">Les deux joueurs valident leur score par manche ; l\'égalité déclenche une prolongation.</string>
+    <string name="contest_bracket_tree_title">Tableau Éliminatoire (4 Joueurs)</string>
+    <string name="contest_bracket_roster_fmt">%1$d / %2$d Joueurs</string>
+    <string name="contest_bracket_tbd">À définir</string>
+    <string name="contest_bracket_sf1">Demi-finale 1</string>
+    <string name="contest_bracket_sf2">Demi-finale 2</string>
+    <string name="contest_bracket_final">Grande Finale</string>
 </resources>

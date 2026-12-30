@@ -587,4 +587,113 @@
     <string name="scrubber_other_recordings_title">التسجيلات المحفوظة</string>
     <string name="scrubber_recording_meta_fmt">%1$d إطار • %2$s</string>
     <string name="scrubber_active_badge">قيد العرض</string>
+
+    <!-- Visual Biomechanics Heatmap & Shooting Arcs -->
+    <string name="heatmap_title">الخريطة الحرارية ومسار التصويب</string>
+    <string name="heatmap_subtitle_fmt">نقاط إجهاد المفاصل ومسارات الإطلاق خلال %1$d حصة</string>
+    <string name="heatmap_empty_desc">سجّل حصصاً بالكاميرا الذكية لرسم خريطة إجهاد المفاصل ومسارات التصويب.</string>
+    <string name="heatmap_peak_strain_badge">أعلى إجهاد %1$d%%</string>
+    <string name="heatmap_tab_joints">خريطة المفاصل</string>
+    <string name="heatmap_tab_arcs">مسار القوس</string>
+    <string name="heatmap_severity_optimal">مثالي</string>
+    <string name="heatmap_severity_moderate">متوسط</string>
+    <string name="heatmap_severity_high">إجهاد مرتفع</string>
+    <string name="heatmap_zone_metrics_fmt">الإجهاد الميكانيكي: %1$d%% • متوسط الأداء: %2$d/100</string>
+    <string name="heatmap_ideal_arc_legend">- - متقطع: المسار المثالي لـ NBA</string>
+    <string name="heatmap_source_measured">إعادة مقاسة</string>
+    <string name="heatmap_source_telemetry">نموذج قياس</string>
+    <string name="heatmap_arcs_empty">أكمل حصة تصويب أو استورد فيديو تمرين لرسم منحنى مسار الإطلاق.</string>
+    <string name="heatmap_arc_stats_fmt">%1$d° إطلاق • %2$d%% ذروة • %3$d/100</string>
+    <string name="heatmap_zone_shoulders">الكتفان والجذع</string>
+    <string name="heatmap_zone_elbow">كوع التصويب</string>
+    <string name="heatmap_zone_wrist">المعصم والإطلاق</string>
+    <string name="heatmap_zone_knees">الركبتان</string>
+    <string name="heatmap_zone_ankles">الكاحلان والارتكاز</string>
+    <string name="heatmap_advice_optimal">إجهاد منخفض — محاذاة المفاصل متوازنة جداً خلال الحصص الأخيرة.</string>
+    <string name="heatmap_advice_shoulders">حافظ على استقامة الكتفين فوق الوركين عند الاستلام وقلل الميلان الجانبي.</string>
+    <string name="heatmap_advice_elbow">أبقِ كوع التصويب مضموماً قرب 90° في جيب التسديد قبل الصعود عمودياً.</string>
+    <string name="heatmap_advice_wrist">أتمم تمدد الكوع للأعلى وثبّت ثني المعصم برفق بعد لحظة الإطلاق.</string>
+    <string name="heatmap_advice_knees">اثنِ الركبتين بتوازن نحو 120°–130° لتوليد قوة صعود سلسة دون إجهاد.</string>
+    <string name="heatmap_advice_ankles">وسّع قاعدة القدمين قليلاً بعرض الكتفين لانطلاقة متزنة وهبوط آمن.</string>
+
+    <!-- Firebase AI Real-Time TTS Voice Coach -->
+    <string name="settings_voice_coach_title">المدرب الصوتي Firebase AI</string>
+    <string name="settings_voice_coach_desc">نطق توجيهات تصحيح التصويب مباشرة أثناء تحليل الكاميرا الذكية</string>
+    <string name="camera_cue_voice_coach">صوت ذكي</string>
+    <string name="voice_coach_offline_hint">يتطلب المدرب الصوتي اتصالاً بالإنترنت (تنبيهات التكرار الصوتية تبقى فعالة بدون نت).</string>
+    <string name="voice_coach_live_pill_fmt">المدرب الذكي: %1$s</string>
+    <string name="voice_coach_speaking_badge">يتحدث</string>
+
+    <!-- معايرة اليد ومؤقت التمرين -->
+    <string name="hand_calibration_left">يد يسرى</string>
+    <string name="hand_calibration_right">يد يمنى</string>
+    <string name="shot_clock_open">تمرين حر</string>
+    <string name="shot_clock_corner_60s">زاوية 60ث</string>
+    <string name="shot_clock_ft_10">10 رميات حرة</string>
+    <string name="shot_clock_dribble_45s">مراوغة 45ث</string>
+    <string name="shot_clock_moves_45s">مهارات 45ث</string>
+    <string name="shot_clock_complete_badge">انتهى المؤقت</string>
+    <string name="shot_clock_save_completed">حفظ التمرين</string>
+
+    <!-- المقارنة الشبحية ومراجعة المراوغة والمهارات -->
+    <string name="ghost_compare_title">مقارنة الأداء الشبحية</string>
+    <string name="ghost_mode_off">إيقاف</string>
+    <string name="ghost_legend_pro">نموذج NBA مثالي</string>
+    <string name="ghost_legend_apex">قوس تصويب عالٍ</string>
+    <string name="ghost_legend_quick">إطلاق سريع</string>
+    <string name="ghost_mode_replay_fmt">إعادة: %1$s</string>
+    <string name="ghost_metric_elbow">الكوع</string>
+    <string name="ghost_metric_wrist">المعصم</string>
+    <string name="ghost_metric_knee">الركبة</string>
+    <string name="scrubber_jump_wide_base">ارتكاز واسع</string>
+    <string name="scrubber_jump_low_dribble">مراوغة منخفضة</string>
+    <string name="scrubber_stance_card_title">اتساع قاعدة الارتكاز</string>
+    <string name="scrubber_stance_good">ارتكاز واسع وثابت على الأرض.</string>
+    <string name="scrubber_stance_fix">وسّع المسافة بين القدمين لثبات أفضل.</string>
+    <string name="scrubber_knee_card_title">ثني الركبتين</string>
+    <string name="scrubber_knee_good">انثناء متوازن للركبتين (110°–138°).</string>
+    <string name="scrubber_knee_fix">اخفض الوركين قليلاً لدفعة أقوى.</string>
+
+    <!-- تنبيهات التدريب ومؤقت الراحة -->
+    <string name="rest_timer_title">مؤقت الراحة</string>
+    <string name="rest_timer_subtitle">استرح بين مجموعات التصويب واللياقة</string>
+    <string name="rest_timer_done">انتهى الوقت — ابدأ المجموعة</string>
+    <string name="rest_timer_start">بدء</string>
+    <string name="rest_timer_pause">إيقاف</string>
+    <string name="rest_timer_reset">إعادة</string>
+    <string name="rest_timer_default_label">مدة الراحة الافتراضية</string>
+    <string name="reminders_section_title">تذكيرات التدريب الذكية</string>
+    <string name="reminders_toggle_title">تنبيهات الخطة الأسبوعية</string>
+    <string name="reminders_toggle_desc">تنبيهات محلية متزامنة مع الأيام غير المكتملة في خطتك المثبتة</string>
+    <string name="reminders_permission_denied">إذن الإشعارات مغلق — فعّله من إعدادات أندرويد.</string>
+    <string name="reminders_time_label">وقت التذكير</string>
+    <string name="reminders_next_fmt">التالي: %1$s الساعة %2$s (%3$s)</string>
+    <string name="reminders_no_plan_hint">ثبّت خطة أسبوعية لجدولة تنبيهات تلقائية لأيام التدريب.</string>
+    <string name="reminders_test_button">إرسال تنبيه تجريبي</string>
+    <string name="reminders_pill_on_fmt">تنبيه %1$s</string>
+    <string name="reminders_pill_off">التنبيه متوقف</string>
+
+    <!-- سلاسل BO3 وبطولات 4 لاعبين وسجل الموسم -->
+    <string name="season_record_title">سجل الموسم</string>
+    <string name="season_record_wl_fmt">%1$d فوز – %2$d خسارة – %3$d تعادل</string>
+    <string name="season_streak_fmt">سلسلة %1$d</string>
+    <string name="season_trophies_fmt">%1$d بطولات</string>
+    <string name="contest_format_label">نظام المواجهة</string>
+    <string name="contest_format_single">مباراة واحدة</string>
+    <string name="contest_format_bo3">الأفضل من 3 (إضافي)</string>
+    <string name="contest_format_bo3_short">BO3</string>
+    <string name="contest_format_bracket">بطولة 4 لاعبين</string>
+    <string name="contest_format_bracket_short">بطولة 4</string>
+    <string name="contest_round_pill_fmt">الجولة %1$d / 3</string>
+    <string name="contest_ot_pill_fmt">إضافي %1$d</string>
+    <string name="contest_ot_header">شوط إضافي حاسم</string>
+    <string name="contest_series_header">سلسلة الأفضل من 3</string>
+    <string name="contest_round_tied_ot">تعادل! تم إطلاق شوط إضافي حاسم تلقائياً</string>
+    <string name="contest_series_hint">يسجل كلا اللاعبين نتيجتهما لحسم كل جولة؛ التعادل يفتح شوطاً إضافياً.</string>
+    <string name="contest_bracket_tree_title">جدول خروج المغلوب (4 لاعبين)</string>
+    <string name="contest_bracket_roster_fmt">%1$d / %2$d لاعبين</string>
+    <string name="contest_bracket_tbd">يحدد لاحقاً</string>
+    <string name="contest_bracket_sf1">نصف النهائي 1</string>
+    <string name="contest_bracket_sf2">نصف النهائي 2</string>
+    <string name="contest_bracket_final">النهائي الكبير</string>
 </resources>

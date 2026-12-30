@@ -77,6 +77,7 @@ import com.example.core.designsystem.ErrorBanner
 import com.example.core.designsystem.GlassCourtCard
 import com.example.core.designsystem.GoldPrimaryButton
 import com.example.core.designsystem.ObsidianBg
+import com.example.core.designsystem.RestTimerWidget
 import com.example.core.designsystem.ScoreRing
 import com.example.core.designsystem.StatusPill
 import com.example.core.designsystem.TelemetryStatCard
@@ -84,11 +85,19 @@ import com.example.core.designsystem.TextPrimary
 import com.example.core.designsystem.TextSecondary
 import com.example.core.export.ExportPdfDialog
 import com.example.core.export.buildTrainingReportData
+import com.example.core.notifications.formatReminderTime
 
 @Composable
 fun HomeDashboardScreen(
     state: UiState<DashboardBundle>,
     activePlan: ActiveWeeklyPlan?,
+    workoutReminderEnabled: Boolean = false,
+    workoutReminderHour: Int = 18,
+    workoutReminderMinute: Int = 0,
+    restTimerSeconds: Int = 60,
+    hapticsEnabled: Boolean = true,
+    audioCuesEnabled: Boolean = true,
+    onSelectRestTimerSeconds: (Int) -> Unit = {},
     onTogglePlanDay: (Int) -> Unit,
     onResetPlanWeek: () -> Unit,
     onClearActivePlan: () -> Unit,
@@ -271,6 +280,9 @@ fun HomeDashboardScreen(
                         plan = activePlan,
                         profile = profile,
                         sessions = bundle.sessions,
+                        workoutReminderEnabled = workoutReminderEnabled,
+                        reminderTimeLabel = formatReminderTime(workoutReminderHour, workoutReminderMinute),
+                        onOpenReminderSettings = onOpenSettings,
                         onToggleDay = onTogglePlanDay,
                         onResetWeek = onResetPlanWeek,
                         onUnpin = onClearActivePlan,
@@ -286,6 +298,16 @@ fun HomeDashboardScreen(
                             }
                             onOpenVisionFocus(camMode, day.focus.take(40))
                         }
+                    )
+                }
+
+                // Inter-set Rest-Interval Timer
+                item {
+                    RestTimerWidget(
+                        defaultDurationSeconds = restTimerSeconds,
+                        hapticsEnabled = hapticsEnabled,
+                        audioCuesEnabled = audioCuesEnabled,
+                        onSelectDefaultDuration = onSelectRestTimerSeconds
                     )
                 }
 
@@ -498,6 +520,9 @@ private fun ActiveWeeklyPlanCard(
     plan: ActiveWeeklyPlan?,
     profile: com.example.domain.model.PlayerProfile?,
     sessions: List<com.example.domain.model.TrainingSession>,
+    workoutReminderEnabled: Boolean,
+    reminderTimeLabel: String,
+    onOpenReminderSettings: () -> Unit,
     onToggleDay: (Int) -> Unit,
     onResetWeek: () -> Unit,
     onUnpin: () -> Unit,
@@ -686,12 +711,27 @@ private fun ActiveWeeklyPlanCard(
         }
 
         val nextDay = plan.nextPendingDay
-        if (nextDay != null && !allDone) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = onOpenReminderSettings,
+                modifier = Modifier.testTag("active_plan_reminder_chip")
             ) {
+                Text(
+                    text = if (workoutReminderEnabled) {
+                        stringResource(R.string.reminders_pill_on_fmt, reminderTimeLabel)
+                    } else {
+                        stringResource(R.string.reminders_pill_off)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (workoutReminderEnabled) EmeraldSuccess else TextSecondary
+                )
+            }
+            if (nextDay != null && !allDone) {
                 TextButton(
                     onClick = { onLaunchDay(nextDay) },
                     modifier = Modifier.testTag("active_plan_train_today_button")

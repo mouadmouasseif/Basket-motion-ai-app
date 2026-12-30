@@ -57,6 +57,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesManager.setAudioCueEnabled(enabled) }
     }
 
+    fun setVoiceCoach(enabled: Boolean) {
+        viewModelScope.launch { preferencesManager.setVoiceCoachEnabled(enabled) }
+    }
+
     fun setNotifications(enabled: Boolean, isAuthenticated: Boolean) {
         viewModelScope.launch {
             preferencesManager.setNotificationsEnabled(enabled)
@@ -64,6 +68,18 @@ class SettingsViewModel(
                 playerRepository.updateUserPreferences(notificationsEnabled = enabled)
             }
         }
+    }
+
+    fun setWorkoutReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesManager.setWorkoutReminderEnabled(enabled) }
+    }
+
+    fun setWorkoutReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch { preferencesManager.setWorkoutReminderTime(hour, minute) }
+    }
+
+    fun setRestTimerSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesManager.setRestTimerSeconds(seconds) }
     }
 
     fun setPublicProfile(enabled: Boolean, isAuthenticated: Boolean) {

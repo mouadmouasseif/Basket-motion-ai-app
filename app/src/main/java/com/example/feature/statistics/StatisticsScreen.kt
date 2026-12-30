@@ -59,6 +59,7 @@ import com.example.core.designsystem.ObsidianBg
 import com.example.core.designsystem.StatusPill
 import com.example.core.designsystem.TelemetryStatCard
 import com.example.core.designsystem.TextPrimary
+import com.example.core.ai.RecordedSessionReplay
 import com.example.core.database.ActiveWeeklyPlan
 import com.example.core.designsystem.TextSecondary
 import com.example.core.export.ExportPdfDialog
@@ -79,6 +80,7 @@ fun StatisticsScreen(
     profile: PlayerProfile? = null,
     activePlan: ActiveWeeklyPlan? = null,
     recordedSessionIds: Set<String> = emptySet(),
+    recordedReplays: List<RecordedSessionReplay> = emptyList(),
     onOpenFrameScrubber: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -102,6 +104,14 @@ fun StatisticsScreen(
     val avgRelease = remember(filtered) { filtered.avgLong { it.releaseScore } }
     val avgFollow = remember(filtered) { filtered.avgLong { it.followThroughScore } }
     val filterDisplayLabel = stringResource(selectedFilter.labelRes)
+    val heatmapData = remember(filtered, recordedReplays, selectedFilter) {
+        val matchingReplays = if (selectedFilter.moduleKey == null) {
+            recordedReplays
+        } else {
+            recordedReplays.filter { it.moduleType == selectedFilter.moduleKey }
+        }
+        computeBiomechanicsHeatmapData(filtered, matchingReplays)
+    }
 
     Scaffold(
         containerColor = ObsidianBg,
@@ -220,6 +230,11 @@ fun StatisticsScreen(
                         BiomechanicMetricRow(stringResource(R.string.ring_follow), avgFollow, CourtGold)
                     }
                 }
+            }
+
+            // Visual Biomechanics Joint Stress Heatmap & Shooting Arc Trajectories
+            item {
+                BiomechanicsHeatmapCard(heatmapData = heatmapData)
             }
 
             item {

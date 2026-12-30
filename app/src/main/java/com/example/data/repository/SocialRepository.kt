@@ -4,8 +4,13 @@ import android.content.Context
 import com.example.R
 import com.example.core.security.OperationType
 import com.example.core.security.handleFirestoreError
+import com.example.core.social.ContestFormat
+import com.example.core.social.applyBracketScore
 import com.example.core.social.determineContestWinner
+import com.example.core.social.encodeBracketMatch
 import com.example.core.social.maxPlayersForMode
+import com.example.core.social.resolveSeriesScoreSubmission
+import com.example.core.social.syncBracketRoster
 import com.example.domain.model.Challenge
 import com.example.domain.model.FriendRequest
 import com.example.domain.model.NotificationItem
@@ -311,7 +316,8 @@ class SocialRepository private constructor(
         title: String,
         targetReps: Int,
         creatorName: String,
-        invitedFriendUid: String? = null
+        invitedFriendUid: String? = null,
+        format: String = ContestFormat.SINGLE.wireValue
     ): Result<String> {
         var path = "challenges"
         return try {
@@ -320,14 +326,24 @@ class SocialRepository private constructor(
             path = "challenges/$challengeId"
             val cleanTitle = title.trim().take(80).ifBlank { "1v1 Shooting Contest" }
             val safeReps = targetReps.coerceIn(1, 500)
-            // Keep openLobby=true so the invited friend can read & join under Firestore rules
-            // until the second player joins and flips status=active / openLobby=false.
+            val validFormat = ContestFormat.fromWire(format).wireValue
+            val initialBrackets = if (validFormat == ContestFormat.BRACKET_4.wireValue) {
+                syncBracketRoster(emptyList(), listOf(uid)).map(::encodeBracketMatch)
+            } else {
+                emptyList()
+            }
+            // Keep openLobby=true so invited/lobby players can read & join under Firestore rules
+            // until all required slots are filled.
             val payload = mapOf(
                 "creatorId" to uid,
                 "creatorName" to creatorName.take(60),
                 "title" to cleanTitle,
                 "mode" to "1v1",
                 "category" to "SHOOTING",
+                "format" to validFormat,
+                "currentRound" to 1,
+                "roundHistory" to emptyList<String>(),
+                "bracketMatches" to initialBrackets,
                 "targetReps" to safeReps,
                 "status" to "open",
                 "participantUids" to listOf(uid),
@@ -341,8 +357,12 @@ class SocialRepository private constructor(
                 sendNotification(
                     toUserId = invitedFriendUid,
                     type = "CHALLENGE_INVITE",
-                    title = "1v1 Shooting Contest",
-                    message = "$creatorName challenged you to '$cleanTitle' ($safeReps reps)!",
+                    title = when (validFormat) {
+                        ContestFormat.BEST_OF_3.wireValue -> "Best-of-3 Shooting Series"
+                        ContestFormat.BRACKET_4.wireValue -> "4-Player Shooting Bracket"
+                        else -> "1v1 Shooting Contest"
+                    },
+                    message = "$creatorName invited you to '$cleanTitle' ($safeReps reps)!",
                     referenceId = challengeId
                 )
             }
@@ -393,7 +413,8 @@ class SocialRepository private constructor(
         mode: String,
         category: String,
         targetReps: Int,
-        creatorName: String
+        creatorName: String,
+        format: String = ContestFormat.SINGLE.wireValue
     ): Result<String> {
         var path = "challenges"
         return try {
@@ -405,12 +426,23 @@ class SocialRepository private constructor(
                 "ADVANCED_MOVE" -> "MOVES"
                 else -> "SHOOTING"
             }
+            val validFormat = ContestFormat.fromWire(format).wireValue
+            val effectiveMode = if (validFormat == ContestFormat.BRACKET_4.wireValue) "1v1" else mode
+            val initialBrackets = if (validFormat == ContestFormat.BRACKET_4.wireValue) {
+                syncBracketRoster(emptyList(), listOf(uid)).map(::encodeBracketMatch)
+            } else {
+                emptyList()
+            }
             val payload = mapOf(
                 "creatorId" to uid,
                 "creatorName" to creatorName.take(60),
-                "title" to title.trim().take(80).ifBlank { "$mode $validCategory Showdown" },
-                "mode" to mode,
+                "title" to title.trim().take(80).ifBlank { "$effectiveMode $validCategory Showdown" },
+                "mode" to effectiveMode,
                 "category" to validCategory,
+                "format" to validFormat,
+                "currentRound" to 1,
+                "roundHistory" to emptyList<String>(),
+                "bracketMatches" to initialBrackets,
                 "targetReps" to targetReps.coerceIn(1, 500),
                 "status" to "open",
                 "participantUids" to listOf(uid),
@@ -434,15 +466,21 @@ class SocialRepository private constructor(
         return try {
             val uid = requireUserId()
             if (uid in challenge.participantUids) return Result.success(Unit)
-            val maxPlayers = maxPlayersForMode(challenge.mode)
+            val maxPlayers = maxPlayersForMode(challenge.mode, challenge.format)
             val newParticipants = (challenge.participantUids + uid).distinct()
             val isFull = newParticipants.size >= maxPlayers
+            val updatedBrackets = if (challenge.format == ContestFormat.BRACKET_4.wireValue) {
+                syncBracketRoster(challenge.bracketMatches, newParticipants).map(::encodeBracketMatch)
+            } else {
+                challenge.bracketMatches
+            }
             db.collection("challenges").document(challenge.id)
                 .update(
                     mapOf(
                         "participantUids" to newParticipants,
                         "status" to if (isFull) "active" else "open",
                         "openLobby" to !isFull,
+                        "bracketMatches" to updatedBrackets,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -500,15 +538,82 @@ class SocialRepository private constructor(
             if (finalScore != null && uid in challenge.participantUids) {
                 updatedScores[uid] = finalScore.coerceIn(0, 100).toLong()
             }
-            val winner = determineContestWinner(updatedScores, challenge.participantUids)
-            val payload = mutableMapOf<String, Any>(
-                "participantScores" to updatedScores,
-                "status" to "completed",
-                "openLobby" to false,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (winner != null) payload["winnerId"] = winner
-            docRef.update(payload).await()
+            when (ContestFormat.fromWire(challenge.format)) {
+                ContestFormat.BEST_OF_3 -> {
+                    val resolution = resolveSeriesScoreSubmission(challenge, updatedScores)
+                    val payload = mutableMapOf<String, Any>(
+                        "participantScores" to resolution.nextScores,
+                        "status" to resolution.status,
+                        "openLobby" to resolution.openLobby,
+                        "currentRound" to resolution.currentRound,
+                        "roundHistory" to resolution.roundHistory,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (resolution.winnerId != null) payload["winnerId"] = resolution.winnerId
+                    docRef.update(payload).await()
+                }
+                ContestFormat.BRACKET_4 -> {
+                    val scoreToUse = updatedScores[uid] ?: finalScore?.toLong() ?: 0L
+                    val synced = syncBracketRoster(challenge.bracketMatches, challenge.participantUids)
+                    val result = if (scoreToUse > 0L) applyBracketScore(synced, uid, scoreToUse)
+                    else {
+                        val finalMatch = synced.firstOrNull { it.slot == "FINAL" }
+                        com.example.core.social.BracketScoreResult(
+                            matches = synced,
+                            tournamentWinnerUid = finalMatch?.winnerUid?.ifBlank { null },
+                            isCompleted = finalMatch?.isCompleted == true
+                        )
+                    }
+                    val payload = mutableMapOf<String, Any>(
+                        "participantScores" to updatedScores,
+                        "bracketMatches" to result.matches.map(::encodeBracketMatch),
+                        "status" to if (result.isCompleted) "completed" else challenge.status,
+                        "openLobby" to if (result.isCompleted) false else challenge.openLobby,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (result.tournamentWinnerUid != null) payload["winnerId"] = result.tournamentWinnerUid
+                    docRef.update(payload).await()
+                }
+                ContestFormat.SINGLE -> {
+                    val winner = determineContestWinner(updatedScores, challenge.participantUids)
+                    val payload = mutableMapOf<String, Any>(
+                        "participantScores" to updatedScores,
+                        "status" to "completed",
+                        "openLobby" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (winner != null) payload["winnerId"] = winner
+                    docRef.update(payload).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun triggerOvertimeTiebreaker(challengeId: String): Result<Unit> {
+        val path = "challenges/$challengeId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("challenges").document(challengeId)
+            val snap = docRef.get().await()
+            val challenge = snap.toObject(Challenge::class.java)
+                ?: return Result.failure(IllegalStateException("Contest not found."))
+            val zeroScores = challenge.participantUids.associateWith { 0L }
+            val nextRound = (challenge.currentRound + 1L).coerceAtMost(5L)
+            docRef.update(
+                mapOf(
+                    "participantScores" to zeroScores,
+                    "status" to "active",
+                    "openLobby" to false,
+                    "currentRound" to nextRound,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -524,33 +629,95 @@ class SocialRepository private constructor(
             val uid = requireUserId()
             val docRef = db.collection("challenges").document(challenge.id)
             val latest = docRef.get().await().toObject(Challenge::class.java) ?: challenge
+            val cleanScore = score.coerceIn(1, 100).toLong()
             val updatedScores = latest.participantScores.toMutableMap()
-            updatedScores[uid] = score.coerceIn(0, 100).toLong()
-            val allScored = latest.participantUids.size >= 2 &&
-                latest.participantUids.all { (updatedScores[it] ?: 0L) > 0L }
-            val winner = if (allScored) {
-                determineContestWinner(updatedScores, latest.participantUids)
-            } else null
+            updatedScores[uid] = cleanScore
 
-            // Preserve openLobby if still waiting for players to join.
-            val nextStatus = when {
-                allScored -> "completed"
-                latest.participantUids.size >= 2 -> "active"
-                else -> "open"
+            when (ContestFormat.fromWire(latest.format)) {
+                ContestFormat.BEST_OF_3 -> {
+                    val resolution = resolveSeriesScoreSubmission(latest, updatedScores)
+                    val payload = mutableMapOf<String, Any>(
+                        "participantScores" to resolution.nextScores,
+                        "status" to resolution.status,
+                        "openLobby" to resolution.openLobby,
+                        "currentRound" to resolution.currentRound,
+                        "roundHistory" to resolution.roundHistory,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (resolution.winnerId != null) payload["winnerId"] = resolution.winnerId
+                    docRef.update(payload).await()
+                }
+                ContestFormat.BRACKET_4 -> {
+                    val synced = syncBracketRoster(latest.bracketMatches, latest.participantUids)
+                    val bracketRes = applyBracketScore(synced, uid, cleanScore)
+                    val isFull = latest.participantUids.size >= maxPlayersForMode(latest.mode, latest.format)
+                    val nextStatus = when {
+                        bracketRes.isCompleted -> "completed"
+                        isFull -> "active"
+                        else -> latest.status
+                    }
+                    val payload = mutableMapOf<String, Any>(
+                        "participantScores" to updatedScores,
+                        "bracketMatches" to bracketRes.matches.map(::encodeBracketMatch),
+                        "status" to nextStatus,
+                        "openLobby" to if (bracketRes.isCompleted || isFull) false else latest.openLobby,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (bracketRes.tournamentWinnerUid != null) {
+                        payload["winnerId"] = bracketRes.tournamentWinnerUid
+                    }
+                    docRef.update(payload).await()
+                }
+                ContestFormat.SINGLE -> {
+                    val allScored = latest.participantUids.size >= 2 &&
+                        latest.participantUids.all { (updatedScores[it] ?: 0L) > 0L }
+                    val winner = if (allScored) {
+                        determineContestWinner(updatedScores, latest.participantUids)
+                    } else null
+
+                    // Automatic sudden-death OT tiebreaker if all participants tied with > 0 score!
+                    if (allScored && winner == null && latest.currentRound < 5L) {
+                        val nextRound = (latest.currentRound + 1L).coerceAtMost(5L)
+                        val tieEntry = com.example.core.social.encodeSeriesRoundEntry(
+                            com.example.core.social.SeriesRoundEntry(
+                                roundNumber = latest.currentRound.toInt(),
+                                scores = updatedScores,
+                                winnerUid = null
+                            )
+                        )
+                        val zeroScores = latest.participantUids.associateWith { 0L }
+                        docRef.update(
+                            mapOf(
+                                "participantScores" to zeroScores,
+                                "status" to "active",
+                                "openLobby" to false,
+                                "currentRound" to nextRound,
+                                "roundHistory" to (latest.roundHistory + tieEntry).take(12),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    } else {
+                        val nextStatus = when {
+                            allScored -> "completed"
+                            latest.participantUids.size >= 2 -> "active"
+                            else -> "open"
+                        }
+                        val nextOpenLobby = when {
+                            allScored -> false
+                            latest.participantUids.size >= maxPlayersForMode(latest.mode, latest.format) -> false
+                            else -> latest.openLobby
+                        }
+                        val payload = mutableMapOf<String, Any>(
+                            "participantScores" to updatedScores,
+                            "status" to nextStatus,
+                            "openLobby" to nextOpenLobby,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (winner != null) payload["winnerId"] = winner
+                        docRef.update(payload).await()
+                    }
+                }
             }
-            val nextOpenLobby = when {
-                allScored -> false
-                latest.participantUids.size >= maxPlayersForMode(latest.mode) -> false
-                else -> latest.openLobby
-            }
-            val payload = mutableMapOf<String, Any>(
-                "participantScores" to updatedScores,
-                "status" to nextStatus,
-                "openLobby" to nextOpenLobby,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (winner != null) payload["winnerId"] = winner
-            docRef.update(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

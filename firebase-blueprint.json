@@ -141,7 +141,7 @@
     },
     "Challenge": {
       "title": "Challenge",
-      "description": "1v1, 3v3, and 5v5 competitive basketball challenges.",
+      "description": "1v1, 3v3, 5v5, Best-of-3 series, and 4-player bracket basketball challenges.",
       "type": "object",
       "properties": {
         "creatorId": { "type": "string" },
@@ -149,6 +149,10 @@
         "title": { "type": "string" },
         "mode": { "type": "string", "enum": ["1v1", "3v3", "5v5"] },
         "category": { "type": "string", "enum": ["SHOOTING", "DRIBBLING", "MOVES"] },
+        "format": { "type": "string", "enum": ["SINGLE", "BEST_OF_3", "BRACKET_4"] },
+        "currentRound": { "type": "integer" },
+        "roundHistory": { "type": "array" },
+        "bracketMatches": { "type": "array" },
         "targetReps": { "type": "integer" },
         "status": { "type": "string", "enum": ["open", "active", "completed", "cancelled"] },
         "participantUids": { "type": "array" },

@@ -30,7 +30,7 @@ data class ShootingTelemetry(
 )
 
 class ShootingAnalyzer(
-    private val preferRightHand: Boolean = true
+    private var preferRightHand: Boolean = true
 ) {
     private var phase = ShootingPhase.IDLE
     private var shotsCount = 0
@@ -46,6 +46,15 @@ class ShootingAnalyzer(
     private var peakElbowExtension = 0f
     private var releaseStartMs = 0L
     private var followThroughFrames = 0
+
+    fun setPreferRightHand(rightHand: Boolean) {
+        if (preferRightHand != rightHand) {
+            preferRightHand = rightHand
+            phase = ShootingPhase.IDLE
+        }
+    }
+
+    fun isRightHanded(): Boolean = preferRightHand
 
     fun reset() {
         phase = ShootingPhase.IDLE

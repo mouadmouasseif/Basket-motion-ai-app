@@ -85,10 +85,14 @@ import com.example.core.designsystem.ObsidianBg
 import com.example.core.designsystem.StatusPill
 import com.example.core.designsystem.TextPrimary
 import com.example.core.designsystem.TextSecondary
+import com.example.core.social.BracketMatch
+import com.example.core.social.ContestFormat
 import com.example.core.social.ContestFriend
+import com.example.core.social.computeSeriesProgress
 import com.example.core.social.maxPlayersForMode
 import com.example.core.social.resolveContestInviteCandidates
 import com.example.core.social.resolveContestPlayerName
+import com.example.core.social.syncBracketRoster
 import com.example.domain.model.Challenge
 
 @Composable
@@ -144,8 +148,17 @@ fun HeadToHeadArenaScreen(
         }
 
         val joined = currentUserId in challenge.participantUids
-        val maxPlayers = maxPlayersForMode(challenge.mode)
+        val format = ContestFormat.fromWire(challenge.format)
+        val maxPlayers = maxPlayersForMode(challenge.mode, challenge.format)
         val hasOpenSlot = challenge.participantUids.size < maxPlayers && challenge.status != "completed"
+        val seriesProgress = remember(challenge) { computeSeriesProgress(challenge) }
+        val bracketMatches = remember(challenge.bracketMatches, challenge.participantUids) {
+            if (format == ContestFormat.BRACKET_4) {
+                syncBracketRoster(challenge.bracketMatches, challenge.participantUids)
+            } else {
+                emptyList()
+            }
+        }
         val myScore = challenge.participantScores[currentUserId] ?: 0L
 
         val opponentUid = challenge.participantUids.firstOrNull { it != currentUserId }
@@ -254,10 +267,32 @@ fun HeadToHeadArenaScreen(
                             }
                         }
                         StatusPill(text = challenge.mode, color = CourtGold)
-                        StatusPill(
-                            text = stringResource(R.string.contest_target_reps_pill, challenge.targetReps.toInt()),
-                            color = ElectricCyan
-                        )
+                        when (format) {
+                            ContestFormat.BEST_OF_3 -> StatusPill(
+                                text = stringResource(
+                                    R.string.contest_round_pill_fmt,
+                                    seriesProgress.currentRound
+                                ),
+                                color = if (seriesProgress.isOvertime) CrimsonAlert else ElectricCyan
+                            )
+                            ContestFormat.BRACKET_4 -> StatusPill(
+                                text = stringResource(R.string.contest_format_bracket_short),
+                                color = ElectricCyan
+                            )
+                            ContestFormat.SINGLE -> {
+                                if (challenge.currentRound > 1L) {
+                                    StatusPill(
+                                        text = stringResource(R.string.contest_ot_pill_fmt, (challenge.currentRound - 1L).toInt()),
+                                        color = CrimsonAlert
+                                    )
+                                } else {
+                                    StatusPill(
+                                        text = stringResource(R.string.contest_target_reps_pill, challenge.targetReps.toInt()),
+                                        color = ElectricCyan
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -523,6 +558,110 @@ fun HeadToHeadArenaScreen(
                                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Best-of-3 Series Scorecard & Round History
+            if (format == ContestFormat.BEST_OF_3 || seriesProgress.rounds.isNotEmpty()) {
+                item {
+                    val leftWins = seriesProgress.winsByUid[leftUid] ?: 0
+                    val rightWins = rightUid?.let { seriesProgress.winsByUid[it] } ?: 0
+                    GlassCourtCard(
+                        accentColor = if (seriesProgress.isOvertime) CrimsonAlert.copy(alpha = 0.65f) else CourtGold.copy(alpha = 0.55f),
+                        modifier = Modifier.testTag("contest_series_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (seriesProgress.isOvertime) {
+                                    stringResource(R.string.contest_ot_header)
+                                } else {
+                                    stringResource(R.string.contest_series_header)
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (seriesProgress.isOvertime) CrimsonAlert else CourtGold
+                            )
+                            StatusPill(
+                                text = "$leftWins - $rightWins",
+                                color = EmeraldSuccess
+                            )
+                        }
+                        if (seriesProgress.rounds.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            seriesProgress.rounds.forEach { round ->
+                                val lScore = round.scores[leftUid] ?: 0L
+                                val rScore = rightUid?.let { round.scores[it] } ?: 0L
+                                val winnerText = round.winnerUid?.let {
+                                    resolveContestPlayerName(it, challenge, currentUserId, currentUserName, players, friendRequests)
+                                } ?: stringResource(R.string.contest_round_tied_ot)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (round.roundNumber > 3) "OT${round.roundNumber - 3}" else "G${round.roundNumber}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = "$lScore - $rScore • $winnerText",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (round.winnerUid == currentUserId) EmeraldSuccess else TextPrimary
+                                    )
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.contest_series_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4-Player Knockout Tournament Bracket Tree
+            if (format == ContestFormat.BRACKET_4) {
+                item {
+                    GlassCourtCard(
+                        accentColor = ElectricCyan.copy(alpha = 0.6f),
+                        modifier = Modifier.testTag("contest_bracket_tree")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.contest_bracket_tree_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.contest_bracket_roster_fmt,
+                                challenge.participantUids.size,
+                                4
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        bracketMatches.forEach { match ->
+                            BracketMatchRow(
+                                match = match,
+                                challenge = challenge,
+                                currentUserId = currentUserId,
+                                currentUserName = currentUserName,
+                                players = players,
+                                friendRequests = friendRequests
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
                     }
                 }
@@ -904,5 +1043,109 @@ private fun ScoreboardSide(
             style = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp, fontWeight = FontWeight.Black),
             color = if (isLeading) EmeraldSuccess else accent
         )
+    }
+}
+
+@Composable
+private fun BracketMatchRow(
+    match: BracketMatch,
+    challenge: Challenge,
+    currentUserId: String,
+    currentUserName: String,
+    players: List<com.example.domain.model.PlayerProfile>,
+    friendRequests: List<com.example.domain.model.FriendRequest>
+) {
+    val nameA = if (match.playerA.isNotBlank()) {
+        resolveContestPlayerName(match.playerA, challenge, currentUserId, currentUserName, players, friendRequests)
+    } else stringResource(R.string.contest_bracket_tbd)
+    val nameB = if (match.playerB.isNotBlank()) {
+        resolveContestPlayerName(match.playerB, challenge, currentUserId, currentUserName, players, friendRequests)
+    } else stringResource(R.string.contest_bracket_tbd)
+
+    val slotLabel = when (match.slot) {
+        "SF1" -> stringResource(R.string.contest_bracket_sf1)
+        "SF2" -> stringResource(R.string.contest_bracket_sf2)
+        else -> stringResource(R.string.contest_bracket_final)
+    }
+    val involvesMe = match.playerA == currentUserId || match.playerB == currentUserId
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = CharcoalElevated,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = when {
+                    match.isCompleted -> EmeraldSuccess.copy(alpha = 0.55f)
+                    involvesMe -> CourtGold.copy(alpha = 0.7f)
+                    else -> BorderSubtle
+                },
+                shape = RoundedCornerShape(12.dp)
+            )
+            .testTag("bracket_match_${match.slot}")
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = slotLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (match.slot == "FINAL") CourtGold else ElectricCyan
+                )
+                if (match.otCount > 0) {
+                    StatusPill(
+                        text = stringResource(R.string.contest_ot_pill_fmt, match.otCount),
+                        color = CrimsonAlert
+                    )
+                } else if (match.isCompleted) {
+                    StatusPill(
+                        text = stringResource(R.string.contest_status_final),
+                        color = EmeraldSuccess
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (match.winnerUid == match.playerA && match.winnerUid.isNotBlank()) "🏆 $nameA" else nameA,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (match.winnerUid == match.playerA && match.winnerUid.isNotBlank()) EmeraldSuccess else TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${match.scoreA}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (match.winnerUid == match.playerA && match.winnerUid.isNotBlank()) EmeraldSuccess else CourtGold
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (match.winnerUid == match.playerB && match.winnerUid.isNotBlank()) "🏆 $nameB" else nameB,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (match.winnerUid == match.playerB && match.winnerUid.isNotBlank()) EmeraldSuccess else TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${match.scoreB}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (match.winnerUid == match.playerB && match.winnerUid.isNotBlank()) EmeraldSuccess else ElectricCyan
+                )
+            }
+        }
     }
 }

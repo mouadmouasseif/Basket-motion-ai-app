@@ -4,16 +4,20 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class AdvancedMoveTelemetry(
+    val activeMoveId: String = "crossover",
     val activeMoveName: String = "Crossover",
     val repsCompleted: Int = 0,
     val lastExecutionScore: Int = 0,
     val averageScore: Int = 0,
+    val stanceRatio: Float = 1.0f,
+    val torsoTiltDeg: Float = 0f,
     val criteriaMet: List<String> = emptyList(),
     val liveCue: String = "Perform the target move inside the camera frame"
 )
 
 class AdvancedMovesAnalyzer(
-    private var targetMoveId: String = "crossover"
+    private var targetMoveId: String = "crossover",
+    private var preferRightHand: Boolean = true
 ) {
     private var reps = 0
     private val scores = mutableListOf<Int>()
@@ -25,8 +29,14 @@ class AdvancedMovesAnalyzer(
     private var spinCompressed = false
     private var euroStepDirection = 0
 
-    private val shootingDelegate = ShootingAnalyzer()
-    private val dribblingDelegate = DribblingAnalyzer()
+    private val shootingDelegate = ShootingAnalyzer(preferRightHand)
+    private val dribblingDelegate = DribblingAnalyzer(preferRightHand)
+
+    fun setPreferRightHand(rightHand: Boolean) {
+        preferRightHand = rightHand
+        shootingDelegate.setPreferRightHand(rightHand)
+        dribblingDelegate.setPreferRightHand(rightHand)
+    }
 
     fun setTargetMove(moveId: String) {
         targetMoveId = moveId
@@ -217,11 +227,15 @@ class AdvancedMovesAnalyzer(
         }
 
         prevHipCenterY = hipMid.y
+        val currentTilt = PoseGeometry.torsoTiltDegrees(shoulderMid, hipMid)
         return AdvancedMoveTelemetry(
+            activeMoveId = targetMoveId,
             activeMoveName = displayName,
             repsCompleted = reps,
             lastExecutionScore = scores.lastOrNull() ?: 0,
             averageScore = avgScore(),
+            stanceRatio = stanceRatio,
+            torsoTiltDeg = currentTilt,
             criteriaMet = met,
             liveCue = cue
         )

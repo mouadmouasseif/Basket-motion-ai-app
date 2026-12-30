@@ -71,6 +71,7 @@ import com.example.core.designsystem.TelemetryStatCard
 import com.example.core.designsystem.TextPrimary
 import com.example.core.designsystem.TextSecondary
 import com.example.core.designsystem.VioletAccent
+import com.example.core.social.computePlayerSeasonRecord
 import com.example.domain.model.BasketMotionCatalog
 import com.example.domain.model.PlayerProfile
 
@@ -111,11 +112,58 @@ fun CompeteHubScreen(
                     it.status == "pending" && it.toUid == currentUserId
                 }
                 val activeChallenges = bundle.challenges.count { it.status != "completed" }
+                val seasonRecord = remember(bundle.challenges, currentUserId) {
+                    computePlayerSeasonRecord(bundle.challenges, currentUserId)
+                }
 
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    item {
+                        GlassCourtCard(
+                            accentColor = if (seasonRecord.wins > 0) EmeraldSuccess.copy(alpha = 0.55f) else CourtGold.copy(alpha = 0.45f),
+                            modifier = Modifier.testTag("compete_season_record_card")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.season_record_title),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = CourtGold
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.season_record_wl_fmt,
+                                            seasonRecord.wins,
+                                            seasonRecord.losses,
+                                            seasonRecord.ties
+                                        ),
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    StatusPill(
+                                        text = stringResource(R.string.season_streak_fmt, seasonRecord.currentStreak),
+                                        color = if (seasonRecord.currentStreak > 0) EmeraldSuccess else TextSecondary
+                                    )
+                                    if (seasonRecord.tournamentsWon > 0) {
+                                        StatusPill(
+                                            text = stringResource(R.string.season_trophies_fmt, seasonRecord.tournamentsWon),
+                                            color = CourtGold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
